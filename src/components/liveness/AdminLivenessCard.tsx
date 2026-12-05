@@ -2,7 +2,8 @@
 
 /** Super admin participant detail: liveness state, desk checks by every organisation, selfie attempts. Read-only. */
 
-import { ScanFace, CheckCircle2, XCircle, RotateCcw, AlertTriangle } from "lucide-react";
+import Link from "next/link";
+import { ScanFace, CheckCircle2, XCircle, RotateCcw, AlertTriangle, ArrowUpRight } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { StatusPill } from "./LivenessDesk";
 import { ID_TYPES, type LivenessDetail } from "@/api/client-liveness";
@@ -14,7 +15,8 @@ const when = (iso?: string | null) => {
   return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("en-NG", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 };
 
-export function AdminLivenessCard({ liveness: l }: { liveness: LivenessDetail }) {
+export function AdminLivenessCard({ liveness: l, userId }: { liveness: LivenessDetail; userId?: string }) {
+  l = { ...l, userId: l.userId ?? userId ?? "" };
   const attempts = l.attempts ?? [];
   const checks = l.staffVerifications ?? [];
   return (
@@ -25,7 +27,12 @@ export function AdminLivenessCard({ liveness: l }: { liveness: LivenessDetail })
           <h2 className="font-semibold text-[hsl(var(--foreground))]">Liveness (selfie)</h2>
         </div>
         <div className="text-right">
-          <StatusPill status={l.status} method={l.method} />
+          <div className="flex items-center gap-2 justify-end">
+            <Link href={`/admin/liveness?user=${l.userId}`} className="inline-flex items-center gap-0.5 text-xs font-medium text-[hsl(var(--primary))] hover:underline">
+              Help this user <ArrowUpRight className="h-3 w-3" />
+            </Link>
+            <StatusPill status={l.status} method={l.method} />
+          </div>
           {l.maxAttempts != null && l.attemptsRemaining != null && l.status !== "VERIFIED" && (
             <p className="text-[11px] text-[hsl(var(--muted-foreground))] mt-1 tabular-nums">{l.attemptsRemaining} of {l.maxAttempts} attempts left</p>
           )}

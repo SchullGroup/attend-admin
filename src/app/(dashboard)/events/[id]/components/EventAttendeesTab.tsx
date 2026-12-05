@@ -96,6 +96,8 @@ interface Props {
   /** @deprecated Actions column removed — prop kept for call-site compatibility */
   suspendUser?: { mutate: (args: any) => void; isPending: boolean };
   eventId:      string;
+  /** AGM/EGM: always show the Liveness column (dashes until the backend sends `liveness`). */
+  isAGM?:       boolean;
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
@@ -107,7 +109,7 @@ function rowsOf(res: any): any[] {
   return res?.attendees ?? res?.content ?? res?.participants ?? res?.data ?? [];
 }
 
-export function EventAttendeesTab({ participants: firstPage, eventId }: Props) {
+export function EventAttendeesTab({ participants: firstPage, eventId, isAGM = false }: Props) {
   const exportMutation = useExportAttendees();
   // The participant profile page (/participants/{id}) is a super-admin surface.
   // Client admins / event managers / viewers see the attendee as plain text —
@@ -133,7 +135,7 @@ export function EventAttendeesTab({ participants: firstPage, eventId }: Props) {
   // Share units: client roles only (the super-admin endpoint never sends them).
   const showShares = !isSuperAdmin;
   // Liveness column (2026-12-04): AGM/EGM attendees carry `liveness` (SELFIE | STAFF | WAIVED | null).
-  const showLiveness = participants.some((p: any) => p && Object.prototype.hasOwnProperty.call(p, "liveness"));
+  const showLiveness = isAGM || participants.some((p: any) => p && Object.prototype.hasOwnProperty.call(p, "liveness"));
   const totalShareUnits: number | undefined = showShares ? res?.totalShareUnits : undefined;
   const from = total === 0 ? 0 : page * PAGE_SIZE + 1;
   const to = Math.min(total, page * PAGE_SIZE + participants.length);
@@ -368,7 +370,8 @@ export function EventAttendeesTab({ participants: firstPage, eventId }: Props) {
 
 const LIVENESS_BADGE: Record<string, { label: string; cls: string; title: string }> = {
   SELFIE: { label: "Selfie",  cls: "bg-green-100 text-green-700", title: "Passed the selfie check" },
-  STAFF:  { label: "Staff",   cls: "bg-blue-100 text-blue-700",   title: "Checked in person at your desk (photo ID sighted)" },
+  STAFF:   { label: "Support", cls: "bg-blue-100 text-blue-700",   title: "Verified by Attend support after a photo ID check" },
+  SUPPORT: { label: "Support", cls: "bg-blue-100 text-blue-700",   title: "Verified by Attend support after a photo ID check" },
   WAIVED: { label: "Waived",  cls: "bg-amber-100 text-amber-700", title: "Registered while the selfie check was off for this event" },
 };
 

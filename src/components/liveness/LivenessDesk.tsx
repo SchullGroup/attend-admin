@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * Liveness help desk (backend 2026-12-04).
+ * Liveness support — SUPER ADMIN (decision 2026-12-05).
  *
- * For shareholders who come to the registrar's desk because the selfie step
- * keeps failing: find them, see why it fails, check their photo ID in person
- * and verify them, or reset their attempts so they can try again. Attend stores
- * no ID number or image — only the ID type sighted and a note. Everything here
- * is written to the audit log (category KYC).
+ * For shareholders stuck on the selfie step, usually at home days before an AGM
+ * (AGM-day problems are handled as walk-in shareholders). Support sees who needs
+ * help, why their selfie fails, and can reset their attempts or verify them after
+ * checking a photo ID on a video call (or in person). Attend stores no ID number or
+ * image — only the ID type and how it was checked. Everything is audited (KYC).
  */
 
 import { useState } from "react";
@@ -23,8 +23,8 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { popup } from "@/lib/popup-store";
 import {
-  useLivenessSearch, useLivenessDetail, useVerifyLiveness, useResetLivenessAttempts, useRevokeLiveness,
-  livenessError, ID_TYPES, type IdTypeSighted, type LivenessDetail, type LivenessStatus, type LivenessMethod,
+  useLivenessSearch, useLivenessDetail, useVerifyLiveness, useResetLivenessAttempts, useRevokeLiveness, useLivenessQueue,
+  livenessError, ID_TYPES, CHECK_METHODS, type IdTypeSighted, type CheckMethod, type LivenessDetail, type LivenessStatus, type LivenessMethod,
 } from "@/api/client-liveness";
 
 const LBL = "text-xs font-semibold uppercase tracking-wide text-[hsl(var(--muted-foreground))]";
@@ -52,18 +52,25 @@ export function StatusPill({ status, method }: { status: LivenessStatus; method?
   );
 }
 
-export function LivenessDesk({ eventId }: { eventId?: string }) {
+const QUEUE_REASON: Record<string, { label: string; cls: string }> = {
+  HELP_REQUESTED: { label: "Asked for help", cls: "bg-blue-100 text-blue-700" },
+  LOCKED:         { label: "Locked",         cls: "bg-red-100 text-red-700" },
+  FAILING:        { label: "Failing",        cls: "bg-amber-100 text-amber-700" },
+};
+
+export function LivenessDesk({ initialUserId = null }: { initialUserId?: string | null }) {
   const [q, setQ] = useState("");
   const term = useDebouncedValue(q.trim(), 300);
   const { data: found, isFetching, isError } = useLivenessSearch(term);
-  const [userId, setUserId] = useState<string | null>(null);
+  const { data: queue, isLoading: queueLoading, isError: queueError } = useLivenessQueue();
+  const [userId, setUserId] = useState<string | null>(initialUserId);
 
   return (
     <Card className="attend-card overflow-hidden">
       <div className="px-5 py-4 border-b border-[hsl(var(--border))]">
-        <h2 className="font-semibold text-[hsl(var(--foreground))]">Liveness help desk</h2>
+        <h2 className="font-semibold text-[hsl(var(--foreground))]">Liveness support</h2>
         <p className="text-xs text-[hsl(var(--muted-foreground))] mt-0.5 flex items-center gap-1">
-          <IdCard className="h-3.5 w-3.5" /> For shareholders whose selfie check keeps failing. Check a valid photo ID in person before verifying anyone.
+          <IdCard className="h-3.5 w-3.5" /> For users stuck on the selfie step. Reset their attempts, or verify them after checking a photo ID on a video call.
         </p>
       </div>
       <div className="grid md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] divide-y md:divide-y-0 md:divide-x divide-[hsl(var(--border))]">
@@ -73,17 +80,49 @@ export function LivenessDesk({ eventId }: { eventId?: string }) {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[hsl(var(--muted-foreground))]" />
             <Input
               value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" name="liveness-search"
-              placeholder="Name, email, phone or last 4 of BVN" className="pl-9 h-10"
+              placeholder="Search any user: name, email, phone or last 4 of BVN" className="pl-9 h-10"
             />
             {isFetching && <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-[hsl(var(--muted-foreground))]" />}
           </div>
           {term.length < 2 ? (
-            <p className="text-sm text-[hsl(var(--muted-foreground))] text-center py-6">Type at least 2 characters, or the last 4 digits of their BVN.</p>
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-sm font-semibold text-[hsl(var(--foreground))]">Needs help</h3>
+                {!!queue?.total && <span className="text-xs text-[hsl(var(--muted-foreground))] tabular-nums">{queue.total}</span>}
+              </div>
+              {queueLoading ? (
+                <div className="py-6 flex justify-center"><Loader2 className="h-4 w-4 animate-spin text-[hsl(var(--muted-foreground))]" /></div>
+              ) : queueError ? (
+                <p className="text-xs text-[hsl(var(--muted-foreground))] py-4">The queue isn&apos;t available yet. Search for the person instead.</p>
+              ) : (queue?.items.length ?? 0) === 0 ? (
+                <p className="text-xs text-[hsl(var(--muted-foreground))] py-4">Nobody is locked out or asking for help right now.</p>
+              ) : (
+                <div className="rounded-xl border border-[hsl(var(--border))] divide-y divide-[hsl(var(--border))] max-h-[460px] overflow-y-auto">
+                  {queue!.items.map((r) => {
+                    const why = QUEUE_REASON[r.reason] ?? QUEUE_REASON.FAILING;
+                    return (
+                      <button
+                        key={r.userId} type="button" onClick={() => setUserId(r.userId)}
+                        className={`w-full text-left px-4 py-2.5 transition-colors ${userId === r.userId ? "bg-[hsl(var(--primary)/0.06)]" : "hover:bg-[hsl(var(--muted)/0.5)]"}`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-sm font-medium text-[hsl(var(--foreground))] truncate">{r.fullName}</p>
+                          <span className={`text-[11px] font-semibold rounded-full px-2 py-0.5 shrink-0 ${why.cls}`}>{why.label}</span>
+                        </div>
+                        <p className="text-xs text-[hsl(var(--muted-foreground))] truncate">
+                          {[r.eventTitle, r.lastFailureLabel, when(r.requestedAt ?? r.lastAttemptAt)].filter((x) => x && x !== "—").join(" · ")}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           ) : isError ? (
             <p className="text-sm text-[hsl(var(--destructive))] text-center py-6">Couldn&apos;t search. Please try again.</p>
           ) : (found?.results.length ?? 0) === 0 && !isFetching ? (
             <p className="text-sm text-[hsl(var(--muted-foreground))] text-center py-6">
-              Nobody registered for your events or on your registers matches &ldquo;{term}&rdquo;.
+              No user matches &ldquo;{term}&rdquo;.
             </p>
           ) : (
             <div className="rounded-xl border border-[hsl(var(--border))] divide-y divide-[hsl(var(--border))] max-h-[460px] overflow-y-auto">
@@ -110,8 +149,8 @@ export function LivenessDesk({ eventId }: { eventId?: string }) {
 
         {/* Detail */}
         <div className="p-5">
-          {userId ? <LivenessPerson userId={userId} eventId={eventId} /> : (
-            <p className="text-sm text-[hsl(var(--muted-foreground))] text-center py-16">Pick someone to see their selfie attempts and verify them.</p>
+          {userId ? <LivenessPerson userId={userId} /> : (
+            <p className="text-sm text-[hsl(var(--muted-foreground))] text-center py-16">Pick someone to see their selfie attempts and help them.</p>
           )}
         </div>
       </div>
@@ -119,7 +158,7 @@ export function LivenessDesk({ eventId }: { eventId?: string }) {
   );
 }
 
-function LivenessPerson({ userId, eventId }: { userId: string; eventId?: string }) {
+function LivenessPerson({ userId }: { userId: string }) {
   const { data: p, isLoading, isError } = useLivenessDetail(userId);
   const reset = useResetLivenessAttempts();
   const [verifying, setVerifying] = useState(false);
@@ -127,7 +166,7 @@ function LivenessPerson({ userId, eventId }: { userId: string; eventId?: string 
   if (isLoading) return <div className="py-16 flex justify-center"><Loader2 className="h-5 w-5 animate-spin text-[hsl(var(--muted-foreground))]" /></div>;
   if (isError || !p) return <p className="text-sm text-[hsl(var(--destructive))] text-center py-16">Couldn&apos;t load this person.</p>;
 
-  const ownActive = p.staffVerifications.some((v) => v.active);
+  const ownActive = p.status === "VERIFIED" && p.method === "STAFF";
   const selfiePassed = p.status === "VERIFIED" && p.method === "SELFIE";
   const failures = p.attempts.filter((a) => a.result === "FAILED").length;
   const canReset = p.status === "LOCKED" || p.status === "FAILED";
@@ -166,16 +205,16 @@ function LivenessPerson({ userId, eventId }: { userId: string; eventId?: string 
       {/* Actions */}
       {!p.bvnVerified ? (
         <p className="text-xs rounded-lg bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2">
-          Their BVN isn&apos;t verified yet. Staff can only replace the selfie step, so they need to complete the BVN step in the app first.
+          Their BVN isn&apos;t verified yet. Support can only replace the selfie step, so they need to complete the BVN step in the app first.
         </p>
       ) : selfiePassed ? (
         <p className="text-xs rounded-lg bg-green-50 border border-green-200 text-green-800 px-3 py-2">They passed the selfie check. Nothing to do.</p>
       ) : ownActive ? (
-        <p className="text-xs rounded-lg bg-green-50 border border-green-200 text-green-800 px-3 py-2">Already verified in person by your organisation. They can register for your events.</p>
+        <p className="text-xs rounded-lg bg-green-50 border border-green-200 text-green-800 px-3 py-2">Already verified by support. They can register for AGMs.</p>
       ) : (
         <div className="flex flex-wrap gap-2">
           <Button size="sm" className="gap-1.5" onClick={() => setVerifying((v) => !v)}>
-            <UserCheck className="h-3.5 w-3.5" /> Verify in person
+            <UserCheck className="h-3.5 w-3.5" /> Verify identity
           </Button>
           {canReset && (
             <Button size="sm" variant="outline" className="gap-1.5" disabled={reset.isPending} onClick={doReset}
@@ -187,7 +226,7 @@ function LivenessPerson({ userId, eventId }: { userId: string; eventId?: string 
       )}
 
       {verifying && !ownActive && !selfiePassed && p.bvnVerified && (
-        <VerifyForm person={p} eventId={eventId} onDone={() => setVerifying(false)} />
+        <VerifyForm person={p} onDone={() => setVerifying(false)} />
       )}
 
       {/* Staff verifications */}
@@ -227,8 +266,9 @@ function LivenessPerson({ userId, eventId }: { userId: string; eventId?: string 
   );
 }
 
-function VerifyForm({ person, eventId, onDone }: { person: LivenessDetail; eventId?: string; onDone: () => void }) {
+function VerifyForm({ person, onDone }: { person: LivenessDetail; onDone: () => void }) {
   const verify = useVerifyLiveness();
+  const [method, setMethod] = useState<CheckMethod>("VIDEO_CALL");
   const [idType, setIdType] = useState<IdTypeSighted | "">("");
   const [nameOk, setNameOk] = useState(false);
   const [note, setNote]     = useState("");
@@ -240,9 +280,9 @@ function VerifyForm({ person, eventId, onDone }: { person: LivenessDetail; event
     setTouched(true);
     if (bad) return;
     verify.mutate(
-      { userId: person.userId, body: { eventId, idTypeSighted: idType as IdTypeSighted, note: note.trim(), nameMatchesBvn: true } },
+      { userId: person.userId, body: { checkMethod: method, idTypeSighted: idType as IdTypeSighted, note: note.trim(), nameMatchesBvn: true } },
       {
-        onSuccess: () => { toast.success(`${person.fullName} is verified for your events.`); onDone(); },
+        onSuccess: () => { toast.success(`${person.fullName} is verified. They can register for AGMs now.`); onDone(); },
         onError: (e) => toast.error(livenessError(e).message ?? "Couldn't verify. Please try again."),
       },
     );
@@ -251,9 +291,15 @@ function VerifyForm({ person, eventId, onDone }: { person: LivenessDetail; event
   return (
     <div className="rounded-xl border border-[hsl(var(--border))] p-4 space-y-3 bg-[hsl(var(--muted)/0.25)]">
       <p className="text-xs text-[hsl(var(--muted-foreground))]">
-        Look at their photo ID: the face must match the person in front of you, and the name must match <span className="font-semibold text-[hsl(var(--foreground))]">{person.fullName}</span>.
-        Don&apos;t write down the ID number. Attend only records the ID type.
+        On a video call, ask them to hold their photo ID next to their face: the face must match, and the name must match <span className="font-semibold text-[hsl(var(--foreground))]">{person.fullName}</span>.
+        Don&apos;t record or screenshot the ID, and don&apos;t write down its number. Attend only keeps the ID type and how you checked.
       </p>
+      <div className="space-y-1">
+        <Label className={LBL}>How did you check? <span className="text-red-500">*</span></Label>
+        <NativeSelect value={method} onChange={(e) => setMethod(e.target.value as CheckMethod)} className="w-full text-sm" wrapperClassName="w-full">
+          {CHECK_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+        </NativeSelect>
+      </div>
       <div className="space-y-1">
         <Label className={LBL}>ID sighted <span className="text-red-500">*</span></Label>
         <NativeSelect value={idType} onChange={(e) => setIdType(e.target.value as IdTypeSighted)} className="w-full text-sm" wrapperClassName="w-full">
@@ -271,7 +317,7 @@ function VerifyForm({ person, eventId, onDone }: { person: LivenessDetail; event
         <Label className={LBL}>Note <span className="text-red-500">*</span></Label>
         <textarea
           value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} rows={2}
-          placeholder="e.g. Selfie kept failing in low light; checked national ID at the venue desk"
+          placeholder="e.g. Selfie failed 5 times in low light; checked national ID on a WhatsApp video call"
           className="w-full rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--background))] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[hsl(var(--primary)/0.3)] resize-none"
         />
         {touched && errs.note && <p className="text-xs text-red-500">Add a short note for the audit log.</p>}
@@ -295,7 +341,7 @@ function StaffVerifications({ person }: { person: LivenessDetail }) {
     if (reason.trim().length < 5) return;
     popup.confirm(
       "Revoke this verification?",
-      `${person.fullName} will need to pass the selfie, or be checked at your desk again, before registering for your events. Registrations already made stay as they are.`,
+      `${person.fullName} will need to pass the selfie, or be verified by support again, before registering for an AGM. Registrations already made stay as they are.`,
       () => revoke.mutate({ userId: person.userId, reason }, {
         onSuccess: () => { toast.success("Verification revoked."); setRevokingId(null); setReason(""); },
         onError: (e) => toast.error(livenessError(e).message ?? "Couldn't revoke."),
@@ -306,14 +352,14 @@ function StaffVerifications({ person }: { person: LivenessDetail }) {
 
   return (
     <div>
-      <h3 className="text-sm font-semibold text-[hsl(var(--foreground))] mb-2">In-person checks</h3>
+      <h3 className="text-sm font-semibold text-[hsl(var(--foreground))] mb-2">Identity checks by support</h3>
       <div className="rounded-xl border border-[hsl(var(--border))] divide-y divide-[hsl(var(--border))]">
         {person.staffVerifications.map((v) => (
           <div key={v.id} className={`px-3 py-2.5 text-xs ${v.active ? "" : "opacity-60"}`}>
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-[hsl(var(--foreground))] font-medium">
-                  {ID_LABEL[v.idTypeSighted] ?? v.idTypeSighted} · by {v.verifiedBy}
+                  {ID_LABEL[v.idTypeSighted] ?? v.idTypeSighted}{v.checkMethod ? ` · ${v.checkMethod === "VIDEO_CALL" ? "video call" : "in person"}` : ""} · by {v.verifiedBy}
                   {!v.active && <span className="ml-1.5 text-red-600 font-semibold">Revoked</span>}
                 </p>
                 <p className="text-[hsl(var(--muted-foreground))]">{v.organisation}{v.eventTitle ? ` · ${v.eventTitle}` : ""} · {when(v.verifiedAt)}</p>

@@ -70,6 +70,7 @@ const ROUTE_LABELS: Record<string, string> = {
   "/hackathons/applications": "Applications",
   "/hackathons/judging": "Judging",
   "/participants": "All Users",
+  "/admin/liveness": "Liveness Support",
   "/participants/kyc": "KYC Queue",
   "/documents": "Document Vault",
   "/analytics": "Analytics",
