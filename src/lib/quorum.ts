@@ -57,6 +57,9 @@ export function formatThreshold(v?: number | null): string {
 }
 
 const n = (v?: number | null) => (v == null ? "—" : Number(v).toLocaleString("en-NG"));
+/** "1 shareholding" / "2 shareholdings" */
+const count = (v: number | null | undefined, one: string, many: string) =>
+  v == null ? undefined : `${n(v)} ${Number(v) === 1 ? one : many}`;
 
 /** True when the response carries share counts (client roles). */
 export function hasQuorumBreakdown(q?: QuorumFields | null): boolean {
@@ -69,9 +72,16 @@ export interface QuorumRow { label: string; value: string; sub?: string; strong?
 export function mainTallyRows(q: QuorumFields): QuorumRow[] {
   return [
     { label: "Issued share capital", value: n(q.registerShares) },
-    { label: "Registered shareholders", value: n(q.registeredHoldingsShares), sub: q.registeredHoldings != null ? `${n(q.registeredHoldings)} holdings` : undefined },
-    { label: "Walk-in shareholders",    value: n(q.walkInShares),             sub: q.walkInHoldings != null ? `${n(q.walkInHoldings)} holdings` : undefined },
-    { label: "Proxies",                 value: n(q.proxyShares),              sub: q.proxiesCount != null ? `${n(q.proxiesCount)} proxies · ${n(q.proxyHoldings)} holdings` : undefined },
+    { label: "Registered shareholders", value: n(q.registeredHoldingsShares), sub: count(q.registeredHoldings, "shareholding", "shareholdings") },
+    { label: "Walk-in shareholders",    value: n(q.walkInShares),             sub: count(q.walkInHoldings, "shareholding", "shareholdings") },
+    {
+      // Only shareholdings no holder covers (not registered, not walked in) — represented by proxy alone.
+      label: "Represented by proxy only",
+      value: n(q.proxyShares),
+      sub: q.proxyHoldings != null
+        ? `${count(q.proxyHoldings, "shareholding", "shareholdings")}${q.proxiesCount != null ? ` · ${count(q.proxiesCount, "proxy holder", "proxy holders")}` : ""}`
+        : undefined,
+    },
     { label: "Shares counted",          value: n(q.quorumShares) },
     { label: "Quorum % to share capital", value: formatQuorumPct(q.quorumPercentage), strong: true },
   ];
@@ -84,7 +94,7 @@ export function checkedInRows(q: QuorumFields): QuorumRow[] {
     { label: "Attendance % to share capital",  value: formatQuorumPct(q.checkedInQuorumPercentage), strong: true },
     { label: "Shareholders present",           value: n(q.shareholdersPresent) },
     { label: "Shareholders' shares",           value: n(q.shareholdersShares) },
-    { label: "Number of proxies",              value: n(q.proxiesPresent) },
+    { label: "Number of proxies",              value: n(q.proxiesPresent), sub: q.proxiesPresent != null ? "proxy holders present" : undefined },
     { label: "Proxies' shares",                value: n(q.proxiesShares) },
   ];
 }

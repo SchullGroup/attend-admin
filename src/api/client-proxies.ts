@@ -78,6 +78,16 @@ export interface ProxyTab {
   count: number;
 }
 
+/** Per proxy holder rundown (requested from backend 2026-12-02). Counts only forms that add to quorum. */
+export interface ProxyHolderTotal {
+  proxyName:      string;
+  proxyType?:     ProxyType;
+  forms:          number;       // forms that count (countedVia PROXY)
+  shares:         number;       // units those forms represent
+  formsOnFile?:   number;       // forms the holder covers themselves — not counted
+  sharesOnFile?:  number;
+}
+
 export interface ProxyListResponse {
   eventId:    string;
   eventTitle: string;
@@ -87,6 +97,8 @@ export interface ProxyListResponse {
   page:       number;
   size:       number;
   proxies:    EventProxy[];
+  /** Server-side totals per proxy holder across the WHOLE event (not just this page), when available. */
+  proxyHolders?: ProxyHolderTotal[];
 }
 
 function normalize(raw: any): ProxyListResponse {
@@ -126,6 +138,7 @@ function normalize(raw: any): ProxyListResponse {
     page:       raw?.page ?? 0,
     size:       raw?.size ?? proxies.length,
     proxies,
+    proxyHolders: Array.isArray(raw?.proxyHolders) ? raw.proxyHolders : undefined,
   };
 }
 
