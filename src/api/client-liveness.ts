@@ -100,6 +100,10 @@ export interface LivenessDetail {
   verifiedBy?:   string | null;
   verifiedByOrg?: string | null;
   idTypeSighted?: IdTypeSighted | null;
+  /** How support checked the ID (method STAFF only). */
+  checkMethod?:  CheckMethod | null;
+  /** Open "Get help" request from the app, with the participant's message. */
+  openHelpRequest?: { requestedAt: string; eventId?: string | null; eventTitle?: string | null; message?: string | null } | null;
   attempts:      LivenessAttempt[];
   attemptsRemaining?: number | null;
   maxAttempts?:  number | null;

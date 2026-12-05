@@ -202,6 +202,18 @@ function LivenessPerson({ userId }: { userId: string }) {
         </div>
       </div>
 
+      {/* Their Get help request from the app */}
+      {p.openHelpRequest && (
+        <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
+          <p className="font-semibold">
+            Asked for help {when(p.openHelpRequest.requestedAt)}
+            {p.openHelpRequest.eventTitle ? <> · {p.openHelpRequest.eventTitle}</> : null}
+          </p>
+          {p.openHelpRequest.message && <p className="mt-0.5 italic">&ldquo;{p.openHelpRequest.message}&rdquo;</p>}
+          <p className="mt-1 text-blue-900/80">Contact them on {[p.phone, p.email].filter(Boolean).join(" or ") || "their details above"}.</p>
+        </div>
+      )}
+
       {/* Actions */}
       {!p.bvnVerified ? (
         <p className="text-xs rounded-lg bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2">
@@ -367,8 +379,11 @@ function StaffVerifications({ person }: { person: LivenessDetail }) {
                 {!v.active && v.revokeReason && (
                   <p className="text-[hsl(var(--muted-foreground))] mt-0.5">Revoked by {v.revokedBy} on {when(v.revokedAt)}: {v.revokeReason}</p>
                 )}
+                {v.active && v.organisation !== "Attend support" && (
+                  <p className="text-[hsl(var(--muted-foreground))] mt-0.5">Older registrar desk check: counts for {v.organisation}&apos;s AGMs only.</p>
+                )}
               </div>
-              {v.active && revokingId !== v.id && (
+              {v.active && revokingId !== v.id && v.organisation === "Attend support" && (
                 <Button size="sm" variant="ghost" className="h-7 gap-1 text-xs shrink-0 hover:text-red-600" onClick={() => { setRevokingId(v.id); setReason(""); }}>
                   <Undo2 className="h-3.5 w-3.5" /> Revoke
                 </Button>
