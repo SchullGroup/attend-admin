@@ -1,5 +1,6 @@
 "use client";
 import { use } from "react";
+import { AdminLivenessCard } from "@/components/liveness/AdminLivenessCard";
 import { UserAvatar } from "@/components/custom/user-avatar";
 import { useRouter } from "next/navigation";
 import { StatusBadge } from "@/components/custom/status-badge";
@@ -349,6 +350,9 @@ export default function ParticipantDetailPage({
               })()}
             </Card>
           )}
+
+          {/* Liveness (selfie) — super admin, every organisation's desk checks (2026-12-04) */}
+          {p && (p as any).liveness && <AdminLivenessCard liveness={(p as any).liveness} />}
 
           {/* Activity card — shown when participant data is available */}
           {p && (

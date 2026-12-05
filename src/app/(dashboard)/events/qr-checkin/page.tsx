@@ -7,8 +7,11 @@ import { Loader } from "@/components/ui/Loader";
 import { toast } from "sonner";
 import {
   QrCode, CheckCircle2, ShieldCheck, Clock, Users, ChevronRight,
-  Camera, CameraOff, XCircle, UserCheck, ExternalLink, Volume2, VolumeX,
+  Camera, CameraOff, XCircle, UserCheck, ExternalLink, Volume2, VolumeX, ScanFace,
 } from "lucide-react";
+import { LivenessDesk } from "@/components/liveness/LivenessDesk";
+import { useGetMe } from "@/api/auth/hooks";
+import { resolveRole } from "@/lib/utils";
 import Link from "next/link";
 import { useClientScanQr, useClientEvents, useClientEventAttendees } from "@/api/client-events";
 import { useLiveAttendance } from "@/api/client-live";
@@ -200,7 +203,11 @@ function ScannerView({ event, color, checkins, onCheckin, onBack }: ScannerViewP
   const [hwToken,    setHwToken]    = useState("");
   const hwInputRef                  = useRef<HTMLInputElement>(null);
   // "scan" = QR scanner; "walkin" = search the register / capture a guest at the gate.
-  const [mode, setMode] = useState<"scan" | "walkin">("scan");
+  const [mode, setMode] = useState<"scan" | "walkin" | "liveness">("scan");
+  // Liveness help desk: CLIENT_ADMIN / ADMIN only (backend 2026-12-04), AGM/EGM events.
+  const { data: meData } = useGetMe();
+  const meRole = resolveRole(meData?.data);
+  const canLivenessDesk = (meRole === "client_admin" || meRole === "admin") && toEventModule(event.eventType) === "AGM";
   // Check-in sounds on/off — remembered on this browser.
   const [soundOn, setSoundOn] = useState(true);
   useEffect(() => { setSoundOn(isCheckInSoundOn()); }, []);
@@ -467,7 +474,11 @@ function ScannerView({ event, color, checkins, onCheckin, onBack }: ScannerViewP
 
       {/* QR scan vs walk-in */}
       <div className="flex items-center gap-1 bg-[hsl(var(--muted))] rounded-full p-1 self-start" role="tablist">
-        {([["scan", "Scan QR", QrCode], ["walkin", "Walk-in", UserCheck]] as const).map(([k, label, Icon]) => (
+        {([
+          ["scan", "Scan QR", QrCode],
+          ["walkin", "Walk-in", UserCheck],
+          ...(canLivenessDesk ? [["liveness", "Liveness desk", ScanFace] as const] : []),
+        ] as const).map(([k, label, Icon]) => (
           <button
             key={k}
             role="tab"
@@ -480,7 +491,9 @@ function ScannerView({ event, color, checkins, onCheckin, onBack }: ScannerViewP
         ))}
       </div>
 
-      {mode === "walkin" ? (
+      {mode === "liveness" && canLivenessDesk ? (
+        <LivenessDesk eventId={event.id} />
+      ) : mode === "walkin" ? (
         <div className="grid grid-cols-3 gap-5">
           <div className="col-span-2">
             <WalkInPanel

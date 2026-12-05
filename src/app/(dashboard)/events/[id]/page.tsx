@@ -325,6 +325,14 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
                   Webinar
                 </span>
               )}
+              {(apiEvent as any)?.livenessRequired === false && (
+                <span
+                  className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider rounded-full px-2 py-0.5 bg-amber-100 text-amber-700"
+                  title="The selfie check is off for this event: shareholders register with a verified BVN alone. Change it in Settings."
+                >
+                  Liveness off
+                </span>
+              )}
               {currentStatus === "live" && (
                 <span className="inline-flex items-center gap-1 text-xs font-bold text-red-600 bg-red-50 rounded-full px-2 py-0.5">
                   <span className="h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse" />

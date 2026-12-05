@@ -132,6 +132,8 @@ export function EventAttendeesTab({ participants: firstPage, eventId }: Props) {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   // Share units: client roles only (the super-admin endpoint never sends them).
   const showShares = !isSuperAdmin;
+  // Liveness column (2026-12-04): AGM/EGM attendees carry `liveness` (SELFIE | STAFF | WAIVED | null).
+  const showLiveness = participants.some((p: any) => p && Object.prototype.hasOwnProperty.call(p, "liveness"));
   const totalShareUnits: number | undefined = showShares ? res?.totalShareUnits : undefined;
   const from = total === 0 ? 0 : page * PAGE_SIZE + 1;
   const to = Math.min(total, page * PAGE_SIZE + participants.length);
@@ -225,6 +227,7 @@ export function EventAttendeesTab({ participants: firstPage, eventId }: Props) {
               <th className="px-5 py-3 text-left">Phone</th>
               {showShares && <th className="px-5 py-3 text-right">Shares</th>}
               <th className="px-5 py-3 text-left">KYC Status</th>
+              {showLiveness && <th className="px-5 py-3 text-left">Liveness</th>}
               <th className="px-5 py-3 text-left">Account Status</th>
               <th className="px-5 py-3 text-left">Date Registered</th>
             </tr>
@@ -286,6 +289,13 @@ export function EventAttendeesTab({ participants: firstPage, eventId }: Props) {
                   <td className="px-5 py-3">
                     <KycBadge status={kycStatus} />
                   </td>
+
+                  {/* Liveness — how this registration passed the selfie step */}
+                  {showLiveness && (
+                    <td className="px-5 py-3">
+                      <LivenessBadge value={p.liveness} />
+                    </td>
+                  )}
 
                   {/* Account Status */}
                   <td className="px-5 py-3">
@@ -354,4 +364,16 @@ export function EventAttendeesTab({ participants: firstPage, eventId }: Props) {
       {view === "guests"       && <WalkInGuestsTable eventId={eventId} canEdit={canEditWalkIns} />}
     </div>
   );
+}
+
+const LIVENESS_BADGE: Record<string, { label: string; cls: string; title: string }> = {
+  SELFIE: { label: "Selfie",  cls: "bg-green-100 text-green-700", title: "Passed the selfie check" },
+  STAFF:  { label: "Staff",   cls: "bg-blue-100 text-blue-700",   title: "Checked in person at your desk (photo ID sighted)" },
+  WAIVED: { label: "Waived",  cls: "bg-amber-100 text-amber-700", title: "Registered while the selfie check was off for this event" },
+};
+
+function LivenessBadge({ value }: { value?: string | null }) {
+  const c = value ? LIVENESS_BADGE[String(value).toUpperCase()] : undefined;
+  if (!c) return <span className="text-xs text-[hsl(var(--muted-foreground))]">—</span>;
+  return <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${c.cls}`} title={c.title}>{c.label}</span>;
 }
