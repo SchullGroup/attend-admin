@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { popup } from "@/lib/popup-store";
 import { ProxyFormDialog } from "./ProxyFormDialog";
+import { ProxyHolderTotals } from "./ProxyHolderTotals";
 import {
   useEventProxies, useMarkProxyAttended, useUnmarkProxyAttended, useUploadProxyVotes,
   useDeleteProxyForm, exportProxyRegister,
@@ -372,6 +373,9 @@ export function ProxiesSection({
         </NativeSelect>
       </div>
 
+      {/* Per-proxy totals for in-room voting */}
+      <ProxyHolderTotals eventId={eventId} serverTotals={data?.proxyHolders} />
+
       {/* Table */}
       {isLoading ? (
         <div className="flex items-center gap-2 p-5 text-sm text-[hsl(var(--muted-foreground))]">
@@ -404,9 +408,12 @@ export function ProxiesSection({
                 // The holder covers the holding themselves (registered / walk-in): the form is on file but adds nothing.
                 const coveredByHolder = !superseded && (p.countedVia === "REGISTERED" || p.countedVia === "WALK_IN");
                 const statusKey = superseded ? "SUPERSEDED" : coveredByHolder ? "SUPERSEDED" : isForm ? "LODGED" : p.status;
-                const statusLabel = superseded ? "Superseded" : coveredByHolder ? "On file" : isForm ? "Lodged" : p.status.charAt(0) + p.status.slice(1).toLowerCase();
+                const statusLabel = superseded ? "Superseded" : coveredByHolder ? "Not counted" : isForm ? "Lodged" : p.status.charAt(0) + p.status.slice(1).toLowerCase();
                 return (
-                <tr key={p.id} className={superseded ? "opacity-60" : undefined}>
+                <tr
+                  key={p.id}
+                  className={superseded || coveredByHolder ? "bg-[hsl(var(--muted)/0.45)] text-[hsl(var(--muted-foreground))] [&_*]:!text-[hsl(var(--muted-foreground))]" : undefined}
+                >
                   <td className="px-5 py-3">
                     <p className="font-medium text-[hsl(var(--foreground))] inline-flex items-center gap-1.5">
                       {p.proxyType === "CHAIRMAN" && <Gavel className="h-3.5 w-3.5 text-[hsl(var(--muted-foreground))]" />}
@@ -427,7 +434,10 @@ export function ProxiesSection({
                     className={`px-3 py-3 text-right tabular-nums ${coveredByHolder ? "text-[hsl(var(--muted-foreground))]" : "text-[hsl(var(--foreground))]"}`}
                     title={coveredByHolder ? "Counted once, as the shareholder. Not added again through this proxy." : undefined}
                   >
-                    {p.sharesRepresented != null ? p.sharesRepresented.toLocaleString() : "—"}
+                    <span className={coveredByHolder || superseded ? "line-through decoration-1" : undefined}>
+                      {p.sharesRepresented != null ? p.sharesRepresented.toLocaleString() : "—"}
+                    </span>
+                    {(coveredByHolder || superseded) && <p className="text-[10px] no-underline mt-0.5">not counted</p>}
                   </td>
                   <td className="px-3 py-3">
                     <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${isForm ? "bg-violet-100 text-violet-700" : "bg-[hsl(var(--muted))] text-[hsl(var(--muted-foreground))]"}`}>
@@ -461,7 +471,7 @@ export function ProxiesSection({
                         className="text-[10px] text-[hsl(var(--muted-foreground))] mt-0.5"
                         title="The shareholder is registered or checked in, so they count as themselves. This proxy adds nothing to quorum and can't vote resolutions the holder voted."
                       >
-                        Counted as holder{p.countedVia === "WALK_IN" ? " (walk-in)" : ""}
+                        Holder counted instead{p.countedVia === "WALK_IN" ? " (walk-in)" : " (registered)"}
                         {!!p.holderVotedResolutions && <> · holder voted {p.holderVotedResolutions}</>}
                       </p>
                     )}

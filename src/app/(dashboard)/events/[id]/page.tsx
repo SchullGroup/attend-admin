@@ -325,6 +325,14 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
                   Webinar
                 </span>
               )}
+              {(apiEvent as any)?.livenessRequired === false && (
+                <span
+                  className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider rounded-full px-2 py-0.5 bg-amber-100 text-amber-700"
+                  title="The selfie check is off for this event: shareholders register with a verified BVN alone. Change it in Settings."
+                >
+                  Liveness off
+                </span>
+              )}
               {currentStatus === "live" && (
                 <span className="inline-flex items-center gap-1 text-xs font-bold text-red-600 bg-red-50 rounded-full px-2 py-0.5">
                   <span className="h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse" />
@@ -373,7 +381,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
 
       {/* ── Tab panels ── */}
       {tab === "Overview"           && <EventOverviewTab    event={event} fill={fill} eventDocs={eventDocs} agendaItems={agendaItems} isAGM={isAGM} onNavigate={setTab} stakeholderName={apiEvent.stakeholderName || undefined} organiserLogoUrl={(apiEvent as any).branding?.logoUrl ?? undefined} organiserRegisterId={(apiEvent as any).registerId ?? undefined} registrarId={(apiEvent as any).registrarId ?? undefined} attendeesCount={attendeesCount} isSuperAdmin={isSuperAdmin} />}
-      {tab === "Attendees"          && <EventAttendeesTab   participants={participants} suspendUser={suspendUser} eventId={id} />}
+      {tab === "Attendees"          && <EventAttendeesTab   participants={participants} suspendUser={suspendUser} eventId={id} isAGM={isAGM} />}
       {tab === "Applications" && isHACKATHON && isSuperAdmin && <EventChallengeApplicationsTab challengeId={id} />}
       {tab === "Judging"      && isHACKATHON && isSuperAdmin && <EventChallengeJudgesTab       challengeId={id} />}
       {tab === "Registrar" && isSuperAdmin && (

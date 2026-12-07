@@ -26,6 +26,7 @@ import {
   Bell,
   FlaskConical,
   Video,
+  ScanFace,
 } from "lucide-react";
 import { cn, resolveRole, isSuperAdminRole } from "@/lib/utils";
 import { useGetMe, useLogout } from "@/api/auth/hooks";
@@ -148,6 +149,7 @@ const SECTIONS: NavSection[] = [
     items: [
       { title: "All Users",      icon: Users,   href: "/participants",         superAdminOnly: true },
       { title: "Client Admins",  icon: Users2,  href: "/admin/client-admins",  superAdminOnly: true },
+      { title: "Liveness Support", icon: ScanFace, href: "/admin/liveness", superAdminOnly: true },
     ],
   },
   {

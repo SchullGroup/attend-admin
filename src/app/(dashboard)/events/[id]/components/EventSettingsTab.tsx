@@ -20,6 +20,7 @@ import {
 } from "@/api/client-events";
 import { popup } from "@/lib/popup-store";
 import { EventGuestAccessCard } from "./EventGuestAccessCard";
+import { EventLivenessCard } from "./EventLivenessCard";
 import { EventPanelistsCard } from "./EventPanelistsCard";
 import { ImageUrlUpload } from "@/components/custom/image-url-upload";
 
@@ -438,6 +439,9 @@ export function EventSettingsTab({
 
       {/* ── Guest Access (AGM milestone #2) ── */}
       <EventGuestAccessCard eventId={eventId} />
+
+      {/* ── Liveness (selfie) switch — AGM/EGM only; renders nothing otherwise ── */}
+      <EventLivenessCard eventId={eventId} currentStatus={currentStatus} />
 
       {/* ── Zoom Meeting ── */}
       <Card className="attend-card p-5">
