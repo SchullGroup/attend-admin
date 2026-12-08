@@ -2,10 +2,11 @@
 import { use, useState } from "react";
 import { QuorumFigure, QuorumBreakdown } from "@/components/quorum/QuorumBreakdown";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   ArrowLeft, CheckCircle2, XCircle, Radio,
   Users, Share2, ChevronDown, ChevronUp, Timer,
-  Download, PlusCircle, X, ToggleLeft, ToggleRight, Pencil, Check, Lock, MinusCircle } from "lucide-react";
+  Download, PlusCircle, X, ToggleLeft, ToggleRight, Pencil, Check, Lock, MinusCircle, ExternalLink } from "lucide-react";
 import {
   useVoteResults,
   useRecordOfflineVotes,
@@ -240,6 +241,59 @@ function CandidateBlock({
 // ---------------------------------------------------------------------------
 // Resolution card
 // ---------------------------------------------------------------------------
+/** Online / In-room / Combined counts (and shares) for one resolution, as one table. */
+function BreakdownTable({ res }: { res: ResolutionResult }) {
+  const rows = [
+    { key: "online",   label: "Online",   Icon: Radio,        tone: "text-[hsl(var(--primary))]",
+      v: [res.votesFor, res.votesAgainst, res.abstentions], s: [res.sharesFor, res.sharesAgainst, res.sharesAbstain] },
+    { key: "inroom",   label: "In-room",  Icon: Users,        tone: "text-amber-500",
+      v: [res.offlineForCount, res.offlineAgainstCount, res.offlineAbstainCount], s: [res.offlineForShares, res.offlineAgainstShares, res.offlineAbstainShares] },
+    { key: "combined", label: "Combined", Icon: CheckCircle2, tone: "text-blue-500",
+      v: [res.combinedForCount, res.combinedAgainstCount, res.combinedAbstainCount], s: [res.combinedForShares, res.combinedAgainstShares, res.combinedAbstainShares] },
+  ];
+  const n = (x?: number | null) => Number(x ?? 0);
+  const showShares = rows.some((r) => r.s.some((x) => n(x) > 0)) || !!res.shareWeightedTalliesEnabled;
+  const fmt = (x?: number | null) => n(x).toLocaleString();
+
+  return (
+    <div className="mt-4 rounded-xl border border-[hsl(var(--border))] overflow-hidden">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="bg-[hsl(var(--muted)/0.4)] text-[11px] uppercase tracking-wide text-[hsl(var(--muted-foreground))]">
+            <th className="px-4 py-2 text-left font-semibold">Source</th>
+            <th className="px-4 py-2 text-right font-semibold text-green-700">For</th>
+            <th className="px-4 py-2 text-right font-semibold text-red-600">Against</th>
+            <th className="px-4 py-2 text-right font-semibold">Abstain</th>
+            <th className="px-4 py-2 text-right font-semibold">Total</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-[hsl(var(--border))]">
+          {rows.map((r) => {
+            const tv = r.v.reduce((a, x) => a + n(x), 0);
+            const ts = r.s.reduce((a, x) => a + n(x), 0);
+            const strong = r.key === "combined";
+            return (
+              <tr key={r.key} className={strong ? "bg-[hsl(var(--muted)/0.25)] font-semibold" : undefined}>
+                <td className="px-4 py-2.5">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[hsl(var(--foreground))]">
+                    <r.Icon className={`h-3.5 w-3.5 ${r.tone}`} /> {r.label}
+                  </span>
+                </td>
+                {[...r.v.map((v, i) => [v, r.s[i]] as const), [tv, ts] as const].map(([v, sh], i) => (
+                  <td key={i} className="px-4 py-2.5 text-right tabular-nums">
+                    <div className="text-[hsl(var(--foreground))]">{fmt(v)} <span className="text-[11px] font-normal text-[hsl(var(--muted-foreground))]">{n(v) === 1 ? "vote" : "votes"}</span></div>
+                    {showShares && <div className="text-[11px] font-normal text-[hsl(var(--muted-foreground))]">{fmt(sh)} shares</div>}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /**
  * Resolution card summary: one row each for For / Against / Abstain, like the
  * live room. Percentages follow shares when the votes carry shares, otherwise
@@ -284,14 +338,14 @@ function ResolutionSummary({ res }: { res: ResolutionResult }) {
           {rows.map((r) => {
             const p = pct(r.s, r.v);
             return (
-              <div key={r.label} className="grid grid-cols-[64px_minmax(0,1fr)_52px_auto] items-center gap-3 text-xs">
+              <div key={r.label} className="grid grid-cols-[64px_minmax(0,1fr)_56px_180px] items-center gap-3 text-xs">
                 <span className="text-[hsl(var(--muted-foreground))]">{r.label}</span>
                 <div className="h-1.5 rounded-full bg-[hsl(var(--muted))] overflow-hidden">
                   <div className="h-full rounded-full transition-all duration-500" style={{ width: `${Math.min(p, 100)}%`, backgroundColor: r.color }} />
                 </div>
                 <span className="text-right font-semibold tabular-nums text-[hsl(var(--foreground))]">{fmtPct(p)}</span>
                 <span className="text-[hsl(var(--muted-foreground))] tabular-nums whitespace-nowrap">
-                  {r.v.toLocaleString()} vote{r.v === 1 ? "" : "s"}{byShares ? ` · ${r.s.toLocaleString()} sh` : ""}
+                  {r.v.toLocaleString()} vote{r.v === 1 ? "" : "s"}{byShares ? ` · ${r.s.toLocaleString()} share${r.s === 1 ? "" : "s"}` : ""}
                 </span>
               </div>
             );
@@ -424,158 +478,58 @@ function ResolutionCard({
               )}
             </div>
           ) : (
-          /* Online / Offline / Combined breakdown */
-          <div className="grid grid-cols-3 gap-4 mt-4">
-            {/* Online */}
-            <div className="rounded-xl bg-[hsl(var(--muted)/0.4)] p-4">
-              <div className="flex items-center gap-1.5 mb-3">
-                <Radio className="h-3.5 w-3.5 text-[hsl(var(--primary))]" />
-                <span className="text-xs font-semibold text-[hsl(var(--foreground))]">Online</span>
-              </div>
-              <div className="flex flex-col gap-2">
-                <StatCell label="For"     value={res.votesFor}     />
-                <StatCell label="Against" value={res.votesAgainst} />
-                <StatCell label="Abstain" value={res.abstentions}  />
-              </div>
-              <div className="mt-3 pt-3 border-t border-[hsl(var(--border))]">
-                <div className="flex items-center gap-1.5 mb-2">
-                  <Share2 className="h-3 w-3 text-[hsl(var(--muted-foreground))]" />
-                  <span className="text-[11px] text-[hsl(var(--muted-foreground))]">Shares</span>
-                </div>
-                <StatCell label="For"     value={res.sharesFor}      />
-                <StatCell label="Against" value={res.sharesAgainst}  />
-                <StatCell label="Abstain" value={res.sharesAbstain}  />
-              </div>
-            </div>
-
-            {/* Offline */}
-            <div className="rounded-xl bg-[hsl(var(--muted)/0.4)] p-4">
-              <div className="flex items-center gap-1.5 mb-3">
-                <Users className="h-3.5 w-3.5 text-amber-500" />
-                <span className="text-xs font-semibold text-[hsl(var(--foreground))]">In-room</span>
-              </div>
-              <div className="flex flex-col gap-2">
-                <StatCell label="For"     value={res.offlineForCount}     />
-                <StatCell label="Against" value={res.offlineAgainstCount} />
-                <StatCell label="Abstain" value={res.offlineAbstainCount} />
-              </div>
-              <div className="mt-3 pt-3 border-t border-[hsl(var(--border))]">
-                <div className="flex items-center gap-1.5 mb-2">
-                  <Share2 className="h-3 w-3 text-[hsl(var(--muted-foreground))]" />
-                  <span className="text-[11px] text-[hsl(var(--muted-foreground))]">Shares</span>
-                </div>
-                <StatCell label="For"     value={res.offlineForShares}     />
-                <StatCell label="Against" value={res.offlineAgainstShares} />
-                <StatCell label="Abstain" value={res.offlineAbstainShares} />
-              </div>
-            </div>
-
-            {/* Combined */}
-            <div className="rounded-xl bg-[hsl(var(--muted)/0.4)] p-4">
-              <div className="flex items-center gap-1.5 mb-3">
-                <CheckCircle2 className="h-3.5 w-3.5 text-blue-500" />
-                <span className="text-xs font-semibold text-[hsl(var(--foreground))]">Combined</span>
-              </div>
-              <div className="flex flex-col gap-2">
-                <StatCell label="For"     value={res.combinedForCount}     />
-                <StatCell label="Against" value={res.combinedAgainstCount} />
-                <StatCell label="Abstain" value={res.combinedAbstainCount} />
-              </div>
-              <div className="mt-3 pt-3 border-t border-[hsl(var(--border))]">
-                <div className="flex items-center gap-1.5 mb-2">
-                  <Share2 className="h-3 w-3 text-[hsl(var(--muted-foreground))]" />
-                  <span className="text-[11px] text-[hsl(var(--muted-foreground))]">Shares</span>
-                </div>
-                <StatCell label="For"     value={res.combinedForShares}     />
-                <StatCell label="Against" value={res.combinedAgainstShares} />
-                <StatCell label="Abstain" value={res.combinedAbstainShares} />
-              </div>
-            </div>
-          </div>
+          /* Online / In-room / Combined — one compact table */
+          <BreakdownTable res={res} />
           )}
 
-          {/* Per-resolution share-weighted tallies toggle — default OFF, locked while OPEN */}
-          <div className="mt-4 pt-4 border-t border-[hsl(var(--border))] flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
+          {/* Controls: share-weighted tallies (left) · open / close voting (right) */}
+          <div className="mt-4 pt-4 border-t border-[hsl(var(--border))] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
               <Share2 className="h-3.5 w-3.5 text-[hsl(var(--muted-foreground))]" />
-              <div>
-                <p className="text-xs font-semibold text-[hsl(var(--foreground))]">Share-Weighted Tallies</p>
-                <p className="text-[11px] text-[hsl(var(--muted-foreground))]">
-                  {isOpen ? "Locked while voting is open" : "Show share totals alongside headcount for this resolution"}
-                </p>
-              </div>
+              <span className="text-xs font-medium text-[hsl(var(--foreground))]">Share-weighted tallies</span>
+              {readOnly ? (
+                <span className="text-xs text-[hsl(var(--muted-foreground))]">{res.shareWeightedTalliesEnabled ? "On" : "Off"}</span>
+              ) : (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={!!res.shareWeightedTalliesEnabled}
+                  disabled={isOpen || shareWeightedTallies.isPending}
+                  title={isOpen ? "Locked while voting is open" : undefined}
+                  onClick={() => shareWeightedTallies.mutate({ eventId, resolutionId: res.id, enabled: !res.shareWeightedTalliesEnabled })}
+                  className={`relative h-5 w-9 rounded-full transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${res.shareWeightedTalliesEnabled ? "bg-green-600" : "bg-[hsl(var(--muted))]"}`}
+                >
+                  <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${res.shareWeightedTalliesEnabled ? "left-[18px]" : "left-0.5"}`} />
+                </button>
+              )}
+              {isOpen && <span className="inline-flex items-center gap-1 text-[11px] text-[hsl(var(--muted-foreground))]"><Lock className="h-3 w-3" /> locked while voting is open</span>}
             </div>
-            {readOnly ? (
-              <span className="inline-flex items-center gap-1.5 text-xs text-[hsl(var(--muted-foreground))]">
-                {res.shareWeightedTalliesEnabled
-                  ? <ToggleRight className="h-4 w-4 text-green-600" />
-                  : <ToggleLeft className="h-4 w-4" />}
-                {res.shareWeightedTalliesEnabled ? "On" : "Off"}
-              </span>
-            ) : (
-              <Button
-                size="sm" variant="outline" className="gap-1.5 h-8"
-                disabled={isOpen || shareWeightedTallies.isPending}
-                onClick={() =>
-                  shareWeightedTallies.mutate({
-                    eventId,
-                    resolutionId: res.id,
-                    enabled: !res.shareWeightedTalliesEnabled,
-                  })
-                }
-              >
-                {isOpen
-                  ? <Lock className="h-3.5 w-3.5" />
-                  : res.shareWeightedTalliesEnabled
-                    ? <ToggleRight className="h-4 w-4 text-green-600" />
-                    : <ToggleLeft className="h-4 w-4" />}
-                {res.shareWeightedTalliesEnabled ? "On" : "Off"}
-              </Button>
-            )}
-          </div>
 
-          {/* Open / Close controls (only for LIVE events) — hidden for Viewer (read-only) */}
-          {isLive && !readOnly && (
-            <div className="mt-4 pt-4 border-t border-[hsl(var(--border))] flex items-center gap-3 flex-wrap">
-              {!isOpen ? (
-                <>
-                  <div className="flex items-center gap-2">
-                    <Timer className="h-3.5 w-3.5 text-[hsl(var(--muted-foreground))]" />
+            {isLive && !readOnly && (
+              !isOpen ? (
+                <div className="flex items-center gap-2">
+                  <div className="relative">
+                    <Timer className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[hsl(var(--muted-foreground))]" />
                     <Input
-                      type="number"
-                      min={0}
-                      placeholder="Duration (secs, optional)"
-                      value={duration}
-                      onChange={(e) => setDuration(e.target.value)}
-                      className="h-8 w-44 text-sm"
+                      type="number" min={0} placeholder="Duration (secs, optional)"
+                      value={duration} onChange={(e) => setDuration(e.target.value)}
+                      className="h-8 w-52 pl-8 text-sm"
                     />
                   </div>
                   <Button
-                    size="sm"
-                    disabled={openMutation.isPending}
-                    onClick={() =>
-                      openMutation.mutate({
-                        eventId,
-                        resolutionId: res.id,
-                        durationSeconds: duration ? Number(duration) : undefined,
-                      })
-                    }
+                    size="sm" disabled={openMutation.isPending}
+                    onClick={() => openMutation.mutate({ eventId, resolutionId: res.id, durationSeconds: duration ? Number(duration) : undefined })}
                   >
-                    Open Voting
+                    Open voting
                   </Button>
-                </>
+                </div>
               ) : (
-                <Button
-                  size="sm"
-                  variant="destructive"
-                  disabled={closeMutation.isPending}
-                  onClick={confirmCloseVoting}
-                >
-                  Close Voting
+                <Button size="sm" variant="destructive" disabled={closeMutation.isPending} onClick={confirmCloseVoting}>
+                  Close voting
                 </Button>
-              )}
-            </div>
-          )}
+              )
+            )}
+          </div>
 
           {/* Offline vote entry — single-subject resolutions only; a Candidate Poll's
               in-room votes are entered per-nominee inside each CandidateBlock above.
@@ -956,6 +910,11 @@ export default function VoteDetailPage({ params }: { params: Promise<{ eventId: 
                 <span className="h-2 w-2 rounded-full bg-green-500 animate-pulse" /> LIVE
               </span>
             )}
+            <Link href={`/events/${eventId}`}>
+              <Button size="sm" variant="outline" className="gap-1.5">
+                <ExternalLink className="h-3.5 w-3.5" /> Open event
+              </Button>
+            </Link>
             <Button size="sm" variant="outline" disabled={exporting} onClick={handleExport}>
               <Download className="h-3.5 w-3.5 mr-1.5" />
               <span data-tour="vote-export">{exporting ? "Exporting…" : "Export CSV"}</span>
