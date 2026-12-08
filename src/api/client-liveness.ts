@@ -1,25 +1,26 @@
 "use client";
 
 /**
- * client-liveness.ts — per-event liveness switch + liveness help desk (backend 2026-12-04)
+ * client-liveness.ts — selfie checks: BVN liveness (AGMs) and NIN selfie
+ * (Innovation Challenge / Product Launch). Backend 2026-12-04 → 2026-12-07.
  *
- * Event switch (AGM/EGM only; CLIENT_ADMIN / ADMIN write, everyone reads it on event detail):
- *   PATCH /api/v1/client/events/{eventId}/settings/liveness   { livenessRequired, reason }
- *     400 REASON_REQUIRED (off needs 10–500 chars) · 409 NOT_AN_AGM · 409 EVENT_CLOSED
+ * Per-event switches (CLIENT_ADMIN / ADMIN write; everyone reads them on event detail):
+ *   PATCH /api/v1/client/events/{eventId}/settings/liveness    { livenessRequired, reason }
+ *   PATCH /api/v1/client/events/{eventId}/settings/nin-selfie  { ninSelfieRequired, reason }
+ *     reason required (10–500) when switching off · 409 once ENDED / CANCELLED
  *
  * Liveness support — SUPER ADMIN only (decision 2026-12-05). Users aren't tied to
  * a client until they've done KYC, so a client desk can't be scoped properly, and
- * the real problem is people at home failing the selfie days before an AGM (AGM-day
- * problems are handled as walk-in shareholders). Requested from backend:
- *   GET    /api/v1/admin/liveness/queue?status=&page=&size=      people who need help
- *   GET    /api/v1/admin/participants/search?q=                  every user
- *   GET    /api/v1/admin/participants/{userId}/liveness
- *   POST   /api/v1/admin/participants/{userId}/liveness/verify   (video call / in person)
- *   POST   /api/v1/admin/participants/{userId}/liveness/reset-attempts
- *   DELETE /api/v1/admin/participants/{userId}/liveness/verify   { reason }
- * A super-admin verification counts platform-wide and never sets FULL_KYC.
- * The client desk endpoints (/api/v1/client/participants/…) are retired.
- * 5 failed selfies in a row lock the account; a pass or a staff reset clears it.
+ * the real problem is people at home failing the selfie days before an event.
+ *   GET    /api/v1/admin/liveness/queue?check=&status=&page=&size=
+ *   GET    /api/v1/admin/participants/search?q=
+ *   GET    /api/v1/admin/participants/{userId}/liveness        → { …person, bvnLiveness, ninSelfie }
+ *   POST   /api/v1/admin/participants/{userId}/liveness/verify          { check, checkMethod, idTypeSighted, note, nameMatchesBvn }
+ *   POST   /api/v1/admin/participants/{userId}/liveness/reset-attempts  { check }
+ *   DELETE /api/v1/admin/participants/{userId}/liveness/verify          { check, reason }
+ * `check` is BVN_LIVENESS | NIN_SELFIE; it's sent in the body AND as a query param,
+ * since the NIN handoff hasn't said which it reads.
+ *
  * Attend stores no ID number or image — only the ID type sighted and a note.
  */
 
@@ -27,9 +28,17 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import { clientEventKeys } from "@/api/client-events";
 
+export type LivenessCheck  = "BVN_LIVENESS" | "NIN_SELFIE";
 export type LivenessStatus = "VERIFIED" | "FAILED" | "NOT_STARTED" | "LOCKED";
-export type LivenessMethod = "SELFIE" | "STAFF";
-export type CheckMethod = "VIDEO_CALL" | "IN_PERSON";
+export type LivenessMethod = "SELFIE" | "STAFF" | "SUPPORT";
+export type CheckMethod    = "VIDEO_CALL" | "IN_PERSON";
+
+/** How each check is described on screen. */
+export const CHECKS: Record<LivenessCheck, { label: string; short: string; id: "BVN" | "NIN"; selfie: string }> = {
+  BVN_LIVENESS: { label: "BVN liveness", short: "BVN", id: "BVN", selfie: "liveness selfie" },
+  NIN_SELFIE:   { label: "NIN selfie",   short: "NIN", id: "NIN", selfie: "NIN selfie" },
+};
+
 export const CHECK_METHODS: { value: CheckMethod; label: string }[] = [
   { value: "VIDEO_CALL", label: "Video call (ID held up to the camera)" },
   { value: "IN_PERSON",  label: "In person" },
@@ -51,6 +60,7 @@ export interface LivenessSearchResult {
   email?:            string | null;
   phone?:            string | null;
   bvn?:              string | null;       // masked
+  nin?:              string | null;       // masked
   kycStatus?:        string | null;
   liveness:          LivenessStatus;
   livenessMethod?:   LivenessMethod | null;
@@ -76,7 +86,8 @@ export interface StaffVerification {
   eventId?:      string | null;
   eventTitle?:   string | null;
   idTypeSighted: IdTypeSighted;
-  nameMatchesBvn: boolean;
+  nameMatchesBvn?: boolean;
+  nameMatchesNin?: boolean;
   note:          string;
   verifiedBy:    string;
   verifiedAt:    string;
@@ -86,28 +97,44 @@ export interface StaffVerification {
   revokeReason?: string | null;
 }
 
+export interface HelpRequest { requestedAt: string; eventId?: string | null; eventTitle?: string | null; message?: string | null }
+
+/** One check (BVN liveness or NIN selfie) for one person, flattened with the person's own fields. */
 export interface LivenessDetail {
+  check:         LivenessCheck;
   userId:        string;
   fullName:      string;
   email?:        string | null;
   phone?:        string | null;
-  bvn?:          string | null;
-  bvnVerified:   boolean;
   kycStatus?:    string | null;
+  /** The ID this check hangs off, masked (BVN or NIN), and whether it's verified. */
+  idValue?:      string | null;
+  idVerified:    boolean;
+  /** Kept for callers that still read the BVN names. */
+  bvn?:          string | null;
+  bvnVerified?:  boolean;
+  nin?:          string | null;
+  ninVerified?:  boolean;
   status:        LivenessStatus;
   method?:       LivenessMethod | null;
   verifiedAt?:   string | null;
   verifiedBy?:   string | null;
   verifiedByOrg?: string | null;
   idTypeSighted?: IdTypeSighted | null;
-  /** How support checked the ID (method STAFF only). */
   checkMethod?:  CheckMethod | null;
-  /** Open "Get help" request from the app, with the participant's message. */
-  openHelpRequest?: { requestedAt: string; eventId?: string | null; eventTitle?: string | null; message?: string | null } | null;
+  openHelpRequest?: HelpRequest | null;
   attempts:      LivenessAttempt[];
   attemptsRemaining?: number | null;
   maxAttempts?:  number | null;
   staffVerifications: StaffVerification[];
+}
+
+/** Everything about a person's selfie checks. `nin` is null when the backend sends nothing for NIN. */
+export interface LivenessPerson {
+  userId:   string;
+  fullName: string;
+  bvn:      LivenessDetail;
+  nin:      LivenessDetail | null;
 }
 
 const unwrap = (res: any) => res?.data?.data ?? res?.data;
@@ -115,35 +142,80 @@ const unwrap = (res: any) => res?.data?.data ?? res?.data;
 const ADMIN = "/api/v1/admin";
 
 export const livenessKeys = {
-  queue:  (status: string, page: number) => ["liveness", "queue", status, page] as const,
+  queue:  (check: string, page: number) => ["liveness", "queue", check, page] as const,
   search: (q: string)      => ["liveness", "search", q] as const,
   detail: (userId: string) => ["liveness", "detail", userId] as const,
 };
 
 export interface LivenessQueueItem extends LivenessSearchResult {
+  /** Which selfie check they're stuck on. Missing on pre-NIN builds = BVN_LIVENESS. */
+  check?:        LivenessCheck;
   /** Why they're in the queue. */
   reason:        "LOCKED" | "FAILING" | "HELP_REQUESTED";
   lastAttemptAt?: string | null;
   lastFailureLabel?: string | null;
-  /** The AGM they were trying to register for, if known. */
+  /** The event they were trying to register for, if known. */
   eventTitle?:   string | null;
   requestedAt?:  string | null;
 }
 
-// ── Event switch ───────────────────────────────────────────────────────────
+// ── Normalising the detail payload ─────────────────────────────────────────
 
-export function useSetEventLiveness() {
+function flatten(top: any, part: any, check: LivenessCheck): LivenessDetail {
+  const p = part ?? {};
+  const isNin = check === "NIN_SELFIE";
+  const idValue = isNin ? (p.nin ?? top?.nin ?? null) : (p.bvn ?? top?.bvn ?? null);
+  const idVerified = !!(isNin ? (p.ninVerified ?? top?.ninVerified) : (p.bvnVerified ?? top?.bvnVerified));
+  return {
+    ...top,
+    ...p,
+    check,
+    userId:   p.userId   ?? top?.userId ?? "",
+    fullName: p.fullName ?? top?.fullName ?? "",
+    email:    p.email    ?? top?.email,
+    phone:    p.phone    ?? top?.phone,
+    kycStatus: p.kycStatus ?? top?.kycStatus,
+    idValue, idVerified,
+    status:   (p.status ?? "NOT_STARTED") as LivenessStatus,
+    openHelpRequest: p.openHelpRequest ?? (check === "BVN_LIVENESS" ? top?.openHelpRequest : null) ?? null,
+    attempts: p.attempts ?? [],
+    staffVerifications: p.staffVerifications ?? [],
+  } as LivenessDetail;
+}
+
+/**
+ * Reads both payload shapes:
+ *   2026-12-07+  { userId, fullName, …, bvnLiveness: {…}, ninSelfie: {…} }
+ *   2026-12-05   the BVN liveness fields at the top level (no NIN)
+ */
+export function normalizePerson(d: any): LivenessPerson {
+  const bvnPart = d?.bvnLiveness ?? d?.BVN_LIVENESS ?? null;
+  const ninPart = d?.ninSelfie ?? d?.NIN_SELFIE ?? null;
+  const bvn = flatten(d, bvnPart ?? d, "BVN_LIVENESS");
+  const nin = ninPart ? flatten(d, ninPart, "NIN_SELFIE") : null;
+  return { userId: bvn.userId, fullName: bvn.fullName, bvn, nin };
+}
+
+/** BVN view only, for older callers. */
+export function normalizeDetail(d: any): LivenessDetail {
+  return normalizePerson(d).bvn;
+}
+
+// ── Event switches ─────────────────────────────────────────────────────────
+
+export type SwitchKind = "LIVENESS" | "NIN_SELFIE";
+
+export function useSetEventSelfieCheck(kind: SwitchKind) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ eventId, livenessRequired, reason }: { eventId: string; livenessRequired: boolean; reason?: string }) => {
-      const res = await apiClient.patch(`/api/v1/client/events/${eventId}/settings/liveness`, {
-        livenessRequired,
+    mutationFn: async ({ eventId, required, reason }: { eventId: string; required: boolean; reason?: string }) => {
+      const path = kind === "LIVENESS" ? "liveness" : "nin-selfie";
+      const key  = kind === "LIVENESS" ? "livenessRequired" : "ninSelfieRequired";
+      const res = await apiClient.patch(`/api/v1/client/events/${eventId}/settings/${path}`, {
+        [key]: required,
         ...(reason?.trim() ? { reason: reason.trim() } : {}),
       });
-      return unwrap(res) as {
-        eventId: string; livenessRequired: boolean; livenessChangedAt?: string; livenessChangedBy?: string;
-        registrationsWhileOff?: number | null;
-      };
+      return unwrap(res) as { registrationsWhileOff?: number | null };
     },
     onSuccess: (_d, { eventId }) => {
       qc.invalidateQueries({ queryKey: clientEventKeys.detail(eventId) });
@@ -151,16 +223,29 @@ export function useSetEventLiveness() {
   });
 }
 
+/** Kept for the existing liveness card. */
+export function useSetEventLiveness() {
+  const m = useSetEventSelfieCheck("LIVENESS");
+  return {
+    ...m,
+    mutate: (
+      { eventId, livenessRequired, reason }: { eventId: string; livenessRequired: boolean; reason?: string },
+      opts?: Parameters<typeof m.mutate>[1],
+    ) => m.mutate({ eventId, required: livenessRequired, reason }, opts),
+  };
+}
+
 // ── Liveness support (super admin) ─────────────────────────────────────────
 
-/** People who need help: locked, failing, or who asked for help from the app. */
-export function useLivenessQueue(status = "", page = 0, size = 20) {
+/** People who need help: locked, failing, or who asked for help from the app. Both checks. */
+export function useLivenessQueue(check = "", page = 0, size = 50) {
   return useQuery({
-    queryKey: livenessKeys.queue(status, page),
+    queryKey: livenessKeys.queue(check, page),
     queryFn: async () => {
-      const res = await apiClient.get(`${ADMIN}/liveness/queue`, { params: { page, size, ...(status ? { status } : {}) } });
+      const res = await apiClient.get(`${ADMIN}/liveness/queue`, { params: { page, size, ...(check ? { check } : {}) } });
       const d = unwrap(res);
-      const items: LivenessQueueItem[] = d?.items ?? d?.content ?? d?.results ?? [];
+      const items: LivenessQueueItem[] = (d?.items ?? d?.content ?? d?.results ?? [])
+        .map((i: any) => ({ ...i, check: (i?.check ?? "BVN_LIVENESS") as LivenessCheck }));
       return { items, total: d?.totalElements ?? d?.totalCount ?? items.length };
     },
     retry: false,
@@ -183,54 +268,57 @@ export function useLivenessSearch(q: string) {
   });
 }
 
-export function useLivenessDetail(userId: string | null | undefined) {
+export function useLivenessPerson(userId: string | null | undefined) {
   return useQuery({
     queryKey: livenessKeys.detail(userId ?? ""),
-    queryFn: async () => {
-      const res = await apiClient.get(`${ADMIN}/participants/${userId}/liveness`);
-      const d = unwrap(res);
-      return { ...d, attempts: d?.attempts ?? [], staffVerifications: d?.staffVerifications ?? [] } as LivenessDetail;
-    },
+    queryFn: async () => normalizePerson(unwrap(await apiClient.get(`${ADMIN}/participants/${userId}/liveness`))),
     enabled: !!userId,
   });
 }
 
-function afterChange(qc: ReturnType<typeof useQueryClient>, userId: string, data?: LivenessDetail) {
-  if (data) qc.setQueryData(livenessKeys.detail(userId), { ...data, attempts: data.attempts ?? [], staffVerifications: data.staffVerifications ?? [] });
+function afterChange(qc: ReturnType<typeof useQueryClient>, userId: string) {
+  qc.invalidateQueries({ queryKey: livenessKeys.detail(userId) });
   qc.invalidateQueries({ queryKey: ["liveness", "search"] });
   qc.invalidateQueries({ queryKey: ["liveness", "queue"] });
+  qc.invalidateQueries({ queryKey: ["admin"] }); // participant page / KYC badges
 }
 
 export function useVerifyLiveness() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ userId, body }: {
+    mutationFn: async ({ userId, check, body }: {
       userId: string;
-      body: { checkMethod: CheckMethod; idTypeSighted: IdTypeSighted; note: string; nameMatchesBvn: boolean };
-    }) => unwrap(await apiClient.post(`${ADMIN}/participants/${userId}/liveness/verify`, body)) as LivenessDetail,
-    onSuccess: (d, { userId }) => afterChange(qc, userId, d),
+      check: LivenessCheck;
+      body: { checkMethod: CheckMethod; idTypeSighted: IdTypeSighted; note: string; nameMatches: boolean };
+    }) => {
+      const { nameMatches, ...rest } = body;
+      await apiClient.post(`${ADMIN}/participants/${userId}/liveness/verify`,
+        { check, ...rest, nameMatchesBvn: nameMatches, ...(check === "NIN_SELFIE" ? { nameMatchesNin: nameMatches } : {}) },
+        { params: { check } });
+    },
+    onSuccess: (_d, { userId }) => afterChange(qc, userId),
   });
 }
 
 export function useResetLivenessAttempts() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ userId }: { userId: string }) =>
-      unwrap(await apiClient.post(`${ADMIN}/participants/${userId}/liveness/reset-attempts`)) as LivenessDetail,
-    onSuccess: (d, { userId }) => afterChange(qc, userId, d),
+    mutationFn: async ({ userId, check }: { userId: string; check: LivenessCheck }) => {
+      await apiClient.post(`${ADMIN}/participants/${userId}/liveness/reset-attempts`, { check }, { params: { check } });
+    },
+    onSuccess: (_d, { userId }) => afterChange(qc, userId),
   });
 }
 
 export function useRevokeLiveness() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ userId, reason }: { userId: string; reason: string }) => {
-      await apiClient.delete(`${ADMIN}/participants/${userId}/liveness/verify`, { data: { reason: reason.trim() } });
+    mutationFn: async ({ userId, check, reason }: { userId: string; check: LivenessCheck; reason: string }) => {
+      await apiClient.delete(`${ADMIN}/participants/${userId}/liveness/verify`, {
+        data: { check, reason: reason.trim() }, params: { check },
+      });
     },
-    onSuccess: (_d, { userId }) => {
-      qc.invalidateQueries({ queryKey: livenessKeys.detail(userId) });
-      qc.invalidateQueries({ queryKey: ["liveness", "search"] });
-    },
+    onSuccess: (_d, { userId }) => afterChange(qc, userId),
   });
 }
 
