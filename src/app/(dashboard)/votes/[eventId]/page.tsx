@@ -143,8 +143,9 @@ function OfflineVoteForm({
 // Candidate block — one nominee's breakdown inside a CANDIDATE resolution card
 // ---------------------------------------------------------------------------
 function CandidateBlock({
-  c, eventId, resolutionId, readOnly,
+  c, eventId, resolutionId, readOnly, resolutionStatus,
 }: {
+  resolutionStatus?: string;
   c: CandidateResult;
   eventId: string;
   resolutionId: string;
@@ -169,7 +170,7 @@ function CandidateBlock({
           {c.bio && <p className="text-xs text-[hsl(var(--muted-foreground))] mt-0.5">{c.bio}</p>}
         </div>
         {(() => {
-          const outcome = voteOutcome(cTotal, !!c.passed);
+          const outcome = voteOutcome(cTotal, !!c.passed, resolutionStatus);
           const Icon = outcome.tone === "passed" ? CheckCircle2
                      : outcome.tone === "failed" ? XCircle
                      : MinusCircle;
@@ -239,6 +240,68 @@ function CandidateBlock({
 // ---------------------------------------------------------------------------
 // Resolution card
 // ---------------------------------------------------------------------------
+/**
+ * Resolution card summary: one row each for For / Against / Abstain, like the
+ * live room. Percentages follow shares when the votes carry shares, otherwise
+ * vote counts (a 0-share vote used to read "0% for" next to "For 1").
+ * Passed / Failed only appear once the resolution is CLOSED.
+ */
+function ResolutionSummary({ res }: { res: ResolutionResult }) {
+  const fV = res.combinedForCount ?? 0, aV = res.combinedAgainstCount ?? 0, bV = res.combinedAbstainCount ?? 0;
+  const fS = res.combinedForShares ?? 0, aS = res.combinedAgainstShares ?? 0, bS = res.combinedAbstainShares ?? 0;
+  const tV = fV + aV + bV, tS = fS + aS + bS;
+  const byShares = tS > 0;
+  const base = byShares ? tS : tV;
+  const pct = (s: number, v: number) => (base > 0 ? ((byShares ? s : v) / base) * 100 : 0);
+  const fmtPct = (n: number) => `${n % 1 === 0 ? n.toFixed(0) : n.toFixed(1)}%`;
+  const outcome = voteOutcome(tV, !!res.passed, res.status);
+  const Icon = outcome.tone === "passed" ? CheckCircle2 : outcome.tone === "failed" ? XCircle : MinusCircle;
+
+  const rows = [
+    { label: "For",     v: fV, s: fS, color: "#16a34a" },
+    { label: "Against", v: aV, s: aS, color: "#dc2626" },
+    { label: "Abstain", v: bV, s: bS, color: "#9ca3af" },
+  ];
+
+  return (
+    <div className="mt-2">
+      <div className="flex items-center gap-3 text-xs">
+        {outcome.tone === "open" ? (
+          <span className="inline-flex items-center gap-1.5 font-semibold text-green-700">
+            <span className="h-1.5 w-1.5 rounded-full bg-green-500 animate-pulse" /> Voting open
+          </span>
+        ) : (
+          <span className={`inline-flex items-center gap-1 font-semibold ${VOTE_OUTCOME_CLASS[outcome.tone]}`}>
+            <Icon className="h-3.5 w-3.5" /> {outcome.label}
+          </span>
+        )}
+        <span className="text-[hsl(var(--muted-foreground))] tabular-nums">
+          {tV.toLocaleString()} vote{tV === 1 ? "" : "s"}{byShares ? ` · ${tS.toLocaleString()} shares` : ""}
+        </span>
+      </div>
+      {tV > 0 && (
+        <div className="mt-2.5 grid gap-1.5 max-w-2xl">
+          {rows.map((r) => {
+            const p = pct(r.s, r.v);
+            return (
+              <div key={r.label} className="grid grid-cols-[64px_minmax(0,1fr)_52px_auto] items-center gap-3 text-xs">
+                <span className="text-[hsl(var(--muted-foreground))]">{r.label}</span>
+                <div className="h-1.5 rounded-full bg-[hsl(var(--muted))] overflow-hidden">
+                  <div className="h-full rounded-full transition-all duration-500" style={{ width: `${Math.min(p, 100)}%`, backgroundColor: r.color }} />
+                </div>
+                <span className="text-right font-semibold tabular-nums text-[hsl(var(--foreground))]">{fmtPct(p)}</span>
+                <span className="text-[hsl(var(--muted-foreground))] tabular-nums whitespace-nowrap">
+                  {r.v.toLocaleString()} vote{r.v === 1 ? "" : "s"}{byShares ? ` · ${r.s.toLocaleString()} sh` : ""}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ResolutionCard({
   res,
   eventId,
@@ -327,52 +390,7 @@ function ResolutionCard({
               </span>
             </div>
           ) : (
-            <>
-              {/* Pass / fail */}
-              <div className="flex items-center gap-3 mt-1.5">
-                {(() => {
-                  const outcome = voteOutcome(totalCombined, !!res.passed);
-                  const Icon = outcome.tone === "passed" ? CheckCircle2
-                             : outcome.tone === "failed" ? XCircle
-                             : MinusCircle;
-                  return (
-                    <span className={`flex items-center gap-1 text-xs font-semibold ${VOTE_OUTCOME_CLASS[outcome.tone]}`}>
-                      <Icon className="h-3.5 w-3.5" /> {outcome.label}
-                    </span>
-                  );
-                })()}
-                {/* "0% for" alongside no votes is the same misreading in
-                    smaller type, so the share only appears once it means
-                    something. */}
-                {totalCombined > 0 && (
-                  <span className="text-xs text-[hsl(var(--muted-foreground))]">
-                    {pct}% for
-                  </span>
-                )}
-              </div>
-
-              {/* Percentage bar */}
-              <div className="mt-2 grid grid-cols-3 gap-1">
-                <div className="col-span-3">
-                  <div className="h-2 w-full rounded-full bg-[hsl(var(--muted))] overflow-hidden flex">
-                    <div className="h-full bg-green-500 transition-all" style={{ width: `${pct}%` }} />
-                    <div
-                      className="h-full bg-red-400 transition-all"
-                      style={{
-                        width: `${Math.round(
-                          (res.combinedAgainstCount / Math.max(totalCombined, 1)) * 100
-                        )}%`,
-                      }}
-                    />
-                  </div>
-                  <div className="flex justify-between mt-1 text-[10px] text-[hsl(var(--muted-foreground))]">
-                    <span className="text-green-600 font-medium">For {res.combinedForCount}</span>
-                    <span className="text-yellow-600">Abstain {res.combinedAbstainCount}</span>
-                    <span className="text-red-500 font-medium">Against {res.combinedAgainstCount}</span>
-                  </div>
-                </div>
-              </div>
-            </>
+            <ResolutionSummary res={res} />
           )}
         </div>
 
@@ -401,7 +419,7 @@ function ResolutionCard({
                 [...candidates]
                   .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
                   .map((c) => (
-                    <CandidateBlock key={c.id} c={c} eventId={eventId} resolutionId={res.id} readOnly={readOnly} />
+                    <CandidateBlock key={c.id} c={c} eventId={eventId} resolutionId={res.id} readOnly={readOnly} resolutionStatus={res.status} />
                   ))
               )}
             </div>
