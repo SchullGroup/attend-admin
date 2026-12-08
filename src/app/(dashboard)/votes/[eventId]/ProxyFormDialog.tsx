@@ -22,7 +22,7 @@ import { PhoneInput, phoneError } from "@/components/ui/phone-input";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { useRegisterSearch, type RegisterSearchResult } from "@/api/client-walk-ins";
 import {
-  useEventProxies, useSaveProxyForm,
+  useEventProxies, useSaveProxyForm, proxyDisplayName,
   type EventProxy, type ProxyType,
 } from "@/api/client-proxies";
 
@@ -258,7 +258,7 @@ export function ProxyFormDialog({
               <p className="text-xs rounded-lg bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2 flex gap-2">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                 <span>
-                  {appProxy.grantorName} already lodged a proxy in the app ({appProxy.proxyName}). Saving this form replaces it, because the paper form takes priority.
+                  {appProxy.grantorName} already lodged a proxy in the app ({proxyDisplayName(appProxy)}). Saving this form replaces it, because the paper form takes priority.
                 </span>
               </p>
             )}
@@ -266,7 +266,7 @@ export function ProxyFormDialog({
               <div className="text-xs rounded-lg bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2 flex items-center gap-2 flex-wrap">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                 <span className="flex-1 min-w-[200px]">
-                  This holding already has a proxy form ({existing.proxyName}{existing.formReference ? `, ${existing.formReference}` : ""}).
+                  This holding already has a proxy form ({proxyDisplayName(existing)}{existing.formReference ? `, ${existing.formReference}` : ""}).
                 </span>
                 <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => onEditExisting(existing)}>Edit that form</Button>
               </div>
@@ -278,7 +278,7 @@ export function ProxyFormDialog({
             <Label className={LBL}>Proxy <span className="text-red-500">*</span></Label>
             <div className="grid grid-cols-2 gap-2" role="radiogroup">
               {([
-                ["CHAIRMAN", "Chairman of the meeting", Gavel],
+                ["CHAIRMAN", "The Chairman", Gavel],
                 ["NAMED",    "A named person",          UserRound],
               ] as const).map(([k, label, Icon]) => (
                 <button

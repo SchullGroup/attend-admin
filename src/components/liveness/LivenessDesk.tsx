@@ -215,7 +215,7 @@ function LivenessPersonView({ userId, check, onCheck }: { userId: string; check:
         <p className="text-xs text-[hsl(var(--muted-foreground))] tabular-nums">
           {[person.bvn.idValue ? `BVN ${person.bvn.idValue}` : "No BVN", person.nin?.idValue ? `NIN ${person.nin.idValue}` : null,
             current.email, current.phone].filter(Boolean).join(" · ")}
-          {current.kycStatus && <> · {current.kycStatus.replace(/_/g, " ").toLowerCase()}</>}
+          {current.kycStatus && <> · {current.kycStatus.replace(/_/g, " ").toLowerCase()}{current.kycMethod === "SUPPORT" ? " (via support)" : ""}</>}
         </p>
       </div>
 
@@ -325,17 +325,23 @@ function CheckPanel({ p }: { p: LivenessDetail }) {
             {p.attempts.map((a, i) => (
               <div key={i} className="px-3 py-2 flex items-start gap-2.5 text-xs">
                 {a.result === "PASSED" ? <CheckCircle2 className="h-3.5 w-3.5 text-green-600 mt-0.5 shrink-0" />
-                  : a.result === "RESET" ? <RotateCcw className="h-3.5 w-3.5 text-[hsl(var(--muted-foreground))] mt-0.5 shrink-0" />
+                  : a.result === "RESET" || a.result === "CANCELLED" ? <RotateCcw className="h-3.5 w-3.5 text-[hsl(var(--muted-foreground))] mt-0.5 shrink-0" />
                   : a.result === "ERROR" ? <AlertTriangle className="h-3.5 w-3.5 text-amber-600 mt-0.5 shrink-0" />
                   : <XCircle className="h-3.5 w-3.5 text-red-500 mt-0.5 shrink-0" />}
                 <div className="min-w-0 flex-1">
                   <p className="text-[hsl(var(--foreground))]">
                     {a.result === "RESET" ? `Attempts reset${a.actor ? ` by ${a.actor}` : ""}`
                       : a.result === "PASSED" ? "Passed"
+                      : a.result === "CANCELLED" ? "Cancelled on the phone"
                       : a.reasonLabel ?? a.message ?? a.reason ?? "Failed"}
                     {a.result === "ERROR" && <span className="text-[hsl(var(--muted-foreground))]"> (provider problem, not counted)</span>}
+                    {a.result === "CANCELLED" && <span className="text-[hsl(var(--muted-foreground))]"> (not counted)</span>}
                   </p>
-                  {a.appVersion && <p className="text-[hsl(var(--muted-foreground))]">App {a.appVersion}</p>}
+                  {(a.appVersion || a.provider === "DEVICE") && (
+                    <p className="text-[hsl(var(--muted-foreground))]">
+                      {[a.provider === "DEVICE" ? "Failed on the phone" : null, a.appVersion ? `App ${a.appVersion}` : null].filter(Boolean).join(" · ")}
+                    </p>
+                  )}
                 </div>
                 <span className="text-[hsl(var(--muted-foreground))] tabular-nums shrink-0">{when(a.at)}</span>
               </div>

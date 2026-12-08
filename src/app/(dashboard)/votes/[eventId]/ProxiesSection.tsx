@@ -21,7 +21,7 @@ import { ProxyFormDialog } from "./ProxyFormDialog";
 import { ProxyHolderTotals } from "./ProxyHolderTotals";
 import {
   useEventProxies, useMarkProxyAttended, useUnmarkProxyAttended, useUploadProxyVotes,
-  useDeleteProxyForm, exportProxyRegister,
+  useDeleteProxyForm, exportProxyRegister, proxyDisplayName,
   type EventProxy, type ProxyStatus, type ProxyVoteInput,
 } from "@/api/client-proxies";
 import type { ResolutionResult } from "@/api/client-votes";
@@ -130,7 +130,7 @@ export function ProxiesSection({
   function confirmRemoveForm(p: EventProxy) {
     popup.confirm(
       "Remove this proxy form?",
-      `${p.grantorName}'s form (proxy: ${p.proxyName}) will be removed. Their shares stop counting toward quorum through it.`,
+      `${p.grantorName}'s form (proxy: ${proxyDisplayName(p)}) will be removed. Their shares stop counting toward quorum through it.`,
       () => deleteForm.mutate({ eventId, proxyId: p.id }),
       undefined, "Remove form", "Cancel",
     );
@@ -417,7 +417,7 @@ export function ProxiesSection({
                   <td className="px-5 py-3">
                     <p className="font-medium text-[hsl(var(--foreground))] inline-flex items-center gap-1.5">
                       {p.proxyType === "CHAIRMAN" && <Gavel className="h-3.5 w-3.5 text-[hsl(var(--muted-foreground))]" />}
-                      {p.proxyName}
+                      {proxyDisplayName(p)}
                     </p>
                     <p className="text-xs text-[hsl(var(--muted-foreground))]">
                       {[p.proxyEmail, p.proxyPhone].filter(Boolean).join(" · ")}

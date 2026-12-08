@@ -13,7 +13,7 @@
  */
 
 import { Gavel, UserRound, Calculator, Loader2 } from "lucide-react";
-import { useEventProxies, type EventProxy, type ProxyHolderTotal } from "@/api/client-proxies";
+import { useEventProxies, proxyDisplayName, type EventProxy, type ProxyHolderTotal } from "@/api/client-proxies";
 
 const CLIENT_LIMIT = 100;
 
@@ -89,7 +89,7 @@ export function ProxyHolderTotals({ eventId, serverTotals }: { eventId: string; 
                   {t.proxyType === "CHAIRMAN"
                     ? <Gavel className="h-3.5 w-3.5 text-[hsl(var(--muted-foreground))]" />
                     : <UserRound className="h-3.5 w-3.5 text-[hsl(var(--muted-foreground))]" />}
-                  {t.proxyName}
+                  {proxyDisplayName(t)}
                 </span>
               </td>
               <td className="px-3 py-2.5 text-right tabular-nums">{fmt(t.forms)}</td>

@@ -285,6 +285,15 @@ export function useUploadProxyVotes() {
 // Paper proxy forms (2026-11-20)
 // ---------------------------------------------------------------------------
 
+/** What staff call the Chairman proxy on screen (the backend stores "Chairman of the meeting"). */
+export const CHAIRMAN_LABEL = "The Chairman";
+
+/** Display name for a proxy holder: the Chairman always reads "The Chairman". */
+export function proxyDisplayName(p: { proxyType?: string | null; proxyName?: string | null }) {
+  if (p.proxyType === "CHAIRMAN" || /^chairman of the meeting$/i.test((p.proxyName ?? "").trim())) return CHAIRMAN_LABEL;
+  return p.proxyName ?? "";
+}
+
 export interface ProxyFormInput {
   shareholderId:  string;
   proxyType:      ProxyType;

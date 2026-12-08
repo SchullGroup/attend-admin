@@ -81,11 +81,13 @@ export function AdminLivenessCard({ liveness, userId }: { liveness: any; userId?
                 {l.attempts.map((a, i) => (
                   <div key={i} className="px-3 py-2 flex items-start gap-2.5">
                     {a.result === "PASSED" ? <CheckCircle2 className="h-3.5 w-3.5 text-green-600 mt-0.5 shrink-0" />
-                      : a.result === "RESET" ? <RotateCcw className="h-3.5 w-3.5 text-[hsl(var(--muted-foreground))] mt-0.5 shrink-0" />
+                      : a.result === "RESET" || a.result === "CANCELLED" ? <RotateCcw className="h-3.5 w-3.5 text-[hsl(var(--muted-foreground))] mt-0.5 shrink-0" />
                       : a.result === "ERROR" ? <AlertTriangle className="h-3.5 w-3.5 text-amber-600 mt-0.5 shrink-0" />
                       : <XCircle className="h-3.5 w-3.5 text-red-500 mt-0.5 shrink-0" />}
                     <span className="flex-1 text-[hsl(var(--foreground))]">
-                      {a.result === "RESET" ? `Attempts reset${a.actor ? ` by ${a.actor}` : ""}` : a.result === "PASSED" ? "Passed" : a.reasonLabel ?? a.reason ?? "Failed"}
+                      {a.result === "RESET" ? `Attempts reset${a.actor ? ` by ${a.actor}` : ""}` : a.result === "PASSED" ? "Passed"
+                        : a.result === "CANCELLED" ? "Cancelled on the phone (not counted)" : a.reasonLabel ?? a.reason ?? "Failed"}
+                      {a.provider === "DEVICE" && a.result === "FAILED" && <span className="text-[hsl(var(--muted-foreground))]"> · on the phone</span>}
                       {a.appVersion && <span className="text-[hsl(var(--muted-foreground))]"> · app {a.appVersion}</span>}
                     </span>
                     <span className="text-[hsl(var(--muted-foreground))] tabular-nums">{when(a.at)}</span>

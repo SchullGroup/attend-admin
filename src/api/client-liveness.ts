@@ -69,10 +69,12 @@ export interface LivenessSearchResult {
 
 export interface LivenessAttempt {
   at:           string;
-  result:       "PASSED" | "FAILED" | "ERROR" | "RESET";
+  /** CANCELLED (user backed out on the phone) is recorded but never counted. */
+  result:       "PASSED" | "FAILED" | "ERROR" | "RESET" | "CANCELLED";
   reason?:      string | null;
   reasonLabel?: string | null;
   message?:     string | null;
+  /** "DEVICE" = reported by the phone, the SDK failed before anything was uploaded. */
   provider?:    string | null;
   providerRef?: string | null;
   appVersion?:  string | null;
@@ -107,7 +109,11 @@ export interface LivenessDetail {
   email?:        string | null;
   phone?:        string | null;
   kycStatus?:    string | null;
-  /** The ID this check hangs off, masked (BVN or NIN), and whether it's verified. */
+  /** How FULL_KYC was reached: SELFIE | SUPPORT (null for KYC officer / legacy). */
+  kycMethod?:    string | null;
+  /** NIN check: how the NIN selfie was verified (SELFIE | SUPPORT). */
+  ninMethod?:    string | null;
+  /** The ID this check hangs off, masked (BVN or NIN), and whether the NUMBER is verified. */
   idValue?:      string | null;
   idVerified:    boolean;
   /** Kept for callers that still read the BVN names. */
@@ -165,7 +171,9 @@ function flatten(top: any, part: any, check: LivenessCheck): LivenessDetail {
   const p = part ?? {};
   const isNin = check === "NIN_SELFIE";
   const idValue = isNin ? (p.nin ?? top?.nin ?? null) : (p.bvn ?? top?.bvn ?? null);
-  const idVerified = !!(isNin ? (p.ninVerified ?? top?.ninVerified) : (p.bvnVerified ?? top?.bvnVerified));
+  // NIN: `ninNumberVerified` is the NIMC number lookup (what support needs first);
+  // `ninVerified` is the selfie itself. BVN: `bvnVerified` is the number.
+  const idVerified = !!(isNin ? (p.ninNumberVerified ?? top?.ninNumberVerified ?? p.ninVerified) : (p.bvnVerified ?? top?.bvnVerified));
   return {
     ...top,
     ...p,
@@ -175,6 +183,7 @@ function flatten(top: any, part: any, check: LivenessCheck): LivenessDetail {
     email:    p.email    ?? top?.email,
     phone:    p.phone    ?? top?.phone,
     kycStatus: p.kycStatus ?? top?.kycStatus,
+    kycMethod: p.kycMethod ?? top?.kycMethod ?? null,
     idValue, idVerified,
     status:   (p.status ?? "NOT_STARTED") as LivenessStatus,
     openHelpRequest: p.openHelpRequest ?? (check === "BVN_LIVENESS" ? top?.openHelpRequest : null) ?? null,
@@ -192,7 +201,9 @@ export function normalizePerson(d: any): LivenessPerson {
   const bvnPart = d?.bvnLiveness ?? d?.BVN_LIVENESS ?? null;
   const ninPart = d?.ninSelfie ?? d?.NIN_SELFIE ?? null;
   const bvn = flatten(d, bvnPart ?? d, "BVN_LIVENESS");
-  const nin = ninPart ? flatten(d, ninPart, "NIN_SELFIE") : null;
+  // The NIN part may omit the person's own fields; take them from the BVN part.
+  const nin = ninPart ? flatten({ ...d, userId: bvn.userId, fullName: bvn.fullName, email: bvn.email, phone: bvn.phone,
+    kycStatus: bvn.kycStatus, kycMethod: bvn.kycMethod }, ninPart, "NIN_SELFIE") : null;
   return { userId: bvn.userId, fullName: bvn.fullName, bvn, nin };
 }
 
