@@ -374,7 +374,7 @@ export function ProxiesSection({
       </div>
 
       {/* Per-proxy totals for in-room voting */}
-      <ProxyHolderTotals eventId={eventId} serverTotals={data?.proxyHolders} />
+      <ProxyHolderTotals eventId={eventId} serverTotals={data?.proxyHolders} canRecord={canEnterForms} />
 
       {/* Table */}
       {isLoading ? (

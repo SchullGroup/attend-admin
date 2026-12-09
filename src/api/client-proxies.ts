@@ -70,6 +70,8 @@ export interface EventProxy {
   countedVia?:       "REGISTERED" | "WALK_IN" | "PROXY" | null;
   /** Resolutions the holder voted on themselves — the proxy can't vote those. */
   holderVotedResolutions?: number | null;
+  /** Which proxy holder this row belongs to (same key as proxyHolders[].key). */
+  proxyHolderKey?:   string | null;
 }
 
 export interface ProxyTab {
@@ -80,6 +82,8 @@ export interface ProxyTab {
 
 /** Per proxy holder rundown (requested from backend 2026-12-02). Counts only forms that add to quorum. */
 export interface ProxyHolderTotal {
+  /** CHAIRMAN, or the named proxy's key e:<email> / p:<phone> / n:<name> (2026-12-08). */
+  key?:           string;
   proxyName:      string;
   proxyType?:     ProxyType;
   forms:          number;       // forms that count (countedVia PROXY)
@@ -128,6 +132,7 @@ function normalize(raw: any): ProxyListResponse {
     supersededAt:      p?.supersededAt ?? null,
     countedVia:        p?.countedVia ?? null,
     holderVotedResolutions: p?.holderVotedResolutions ?? null,
+    proxyHolderKey:    p?.proxyHolderKey ?? null,
   }));
   return {
     eventId:    raw?.eventId ?? "",
@@ -375,3 +380,144 @@ export async function exportProxyRegister(eventId: string) {
     parseAndToastApiError(e, "Couldn't export the proxy register.");
   }
 }
+
+// ---------------------------------------------------------------------------
+// Paper-form proxy votes (2026-12-08) — staff enter the votes on the forms.
+//   GET    …/proxies/form-votes?proxyHolder=&search=&status=&page=&size=
+//   POST   …/proxies/form-votes   { proxyHolder, resolutionIds, defaultChoice, overrides, replaceExisting }
+//   PUT    …/proxies/{proxyId}/votes/{resolutionId}   { choice }
+//   DELETE …/proxies/{proxyId}/votes/{resolutionId}
+// OPEN resolutions only; STANDARD resolutions only (candidate polls not in this round).
+// One counted vote per holding per resolution: a holder's own vote locks the cell.
+// GET: all roles. Writes: CLIENT_ADMIN / ADMIN / EVENT_MANAGER.
+// ---------------------------------------------------------------------------
+
+export type VoteChoice = "FOR" | "AGAINST" | "ABSTAIN";
+export type FormVoteCellStatus =
+  | "COUNTED" | "NOT_RECORDED" | "LOCKED_HOLDER_VOTED" | "RESOLUTION_CLOSED"
+  | "HOLDING_NOT_ON_REGISTER" | "NOT_COUNTED_VIA_PROXY";
+
+export interface FormVoteCell {
+  status:       FormVoteCellStatus;
+  choice?:      VoteChoice;
+  recordedAt?:  string;
+  recordedBy?:  string;
+  holderChoice?: VoteChoice;
+  votedBy?:     "HOLDER" | "PROXY";
+}
+
+export interface FormVotesResolution { id: string; order: number; title: string; status: string; type?: string }
+
+export interface FormVotesRow {
+  proxyId:        string;
+  shareholderId?: string;
+  holderName:     string;
+  chn?:           string | null;
+  units?:         number | null;
+  formReference?: string | null;
+  countedVia?:    string | null;
+  votes:          Record<string, FormVoteCell>;
+}
+
+export interface FormVotesTotals { for: number; against: number; abstain: number; notRecorded: number; locked: number }
+
+export interface FormVotesResponse {
+  proxyHolder:   { key: string; name: string; type: ProxyType };
+  resolutions:   FormVotesResolution[];
+  forms:         FormVotesRow[];
+  totalElements: number;
+  page:          number;
+  size:          number;
+  totals:        Record<string, FormVotesTotals>;
+}
+
+export type FormVotesFilter = "" | "HAS_EXCEPTION" | "NOT_RECORDED" | "LOCKED_HOLDER_VOTED";
+
+export const formVotesKeys = {
+  all:  (eventId: string) => ["proxies", "form-votes", eventId] as const,
+  grid: (eventId: string, holder: string, search: string, status: string, page: number) =>
+    ["proxies", "form-votes", eventId, holder, { search, status, page }] as const,
+};
+
+export function useProxyFormVotes(
+  eventId: string, proxyHolder: string | null,
+  { search = "", status = "", page = 0, size = 50 }: { search?: string; status?: FormVotesFilter; page?: number; size?: number } = {},
+) {
+  const q = search.trim().length >= 2 ? search.trim() : "";
+  return useQuery({
+    queryKey: formVotesKeys.grid(eventId, proxyHolder ?? "", q, status, page),
+    queryFn: async () => {
+      const res = await apiClient.get<ApiResponse<FormVotesResponse>>(`/api/v1/client/votes/${eventId}/proxies/form-votes`, {
+        params: { proxyHolder, page, size, ...(q ? { search: q } : {}), ...(status ? { status } : {}) },
+      });
+      const d: any = res.data.data ?? res.data;
+      return {
+        ...d,
+        resolutions: [...(d?.resolutions ?? [])].sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0)),
+        forms: d?.forms ?? [],
+        totals: d?.totals ?? {},
+      } as FormVotesResponse;
+    },
+    enabled: !!eventId && !!proxyHolder,
+    placeholderData: (prev) => prev,
+  });
+}
+
+function afterVoteChange(qc: ReturnType<typeof useQueryClient>, eventId: string) {
+  qc.invalidateQueries({ queryKey: formVotesKeys.all(eventId) });
+  qc.invalidateQueries({ queryKey: ["proxies", "list"] });
+  qc.invalidateQueries({ queryKey: ["clientVotes", "results", eventId] });
+  qc.invalidateQueries({ queryKey: ["live", "detail", eventId] });
+}
+
+export interface FormVotesSaveResult {
+  recorded: number; changed: number; unchanged: number;
+  skipped: { proxyId: string; resolutionId: string; reason: string; votedBy?: string }[];
+}
+
+export function useSaveProxyFormVotes() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ eventId, body }: {
+      eventId: string;
+      body: { proxyHolder: string; resolutionIds?: string[]; defaultChoice?: VoteChoice;
+              overrides?: { proxyId: string; resolutionId: string; choice: VoteChoice }[]; replaceExisting?: boolean };
+    }) => {
+      const res = await apiClient.post<ApiResponse<FormVotesSaveResult>>(`/api/v1/client/votes/${eventId}/proxies/form-votes`, body);
+      const d: any = res.data.data ?? res.data;
+      return { recorded: d?.recorded ?? 0, changed: d?.changed ?? 0, unchanged: d?.unchanged ?? 0, skipped: d?.skipped ?? [] } as FormVotesSaveResult;
+    },
+    onSettled: (_d, _e, { eventId }) => afterVoteChange(qc, eventId),
+  });
+}
+
+export function useSetProxyFormVote() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ eventId, proxyId, resolutionId, choice }: { eventId: string; proxyId: string; resolutionId: string; choice: VoteChoice }) => {
+      const res = await apiClient.put<ApiResponse<any>>(`/api/v1/client/votes/${eventId}/proxies/${proxyId}/votes/${resolutionId}`, { choice });
+      return (res.data.data ?? res.data) as { result: "RECORDED" | "CHANGED" | "UNCHANGED" };
+    },
+    onSettled: (_d, _e, { eventId }) => afterVoteChange(qc, eventId),
+  });
+}
+
+export function useDeleteProxyFormVote() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ eventId, proxyId, resolutionId }: { eventId: string; proxyId: string; resolutionId: string }) => {
+      await apiClient.delete(`/api/v1/client/votes/${eventId}/proxies/${proxyId}/votes/${resolutionId}`);
+    },
+    onSettled: (_d, _e, { eventId }) => afterVoteChange(qc, eventId),
+  });
+}
+
+/** Plain words for the skip reasons the save returns. */
+export const FORM_VOTE_SKIP_LABEL: Record<string, string> = {
+  HOLDING_ALREADY_VOTED:        "the shareholder already voted themselves",
+  RESOLUTION_NOT_OPEN:          "the resolution isn't open",
+  NOT_COUNTED_VIA_PROXY:        "the shareholder registered or walked in, so votes themselves",
+  HOLDING_NOT_ON_REGISTER:      "the holding is no longer on the register",
+  CANDIDATE_POLL_NOT_SUPPORTED: "candidate polls aren't supported here yet",
+  PROXY_FORM_NOT_FOUND:         "the form isn't one of this proxy's",
+};

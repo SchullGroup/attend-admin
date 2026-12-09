@@ -76,7 +76,7 @@ interface OfflineVoteInitial {
 }
 
 function OfflineVoteForm({
-  eventId, resolutionId, initial, candidateId, onSaved,
+  eventId, resolutionId, initial, candidateId, onSaved, onCancel,
 }: {
   eventId: string;
   resolutionId: string;
@@ -84,58 +84,71 @@ function OfflineVoteForm({
   /** Present only when this form is scoped to one nominee on a CANDIDATE resolution. */
   candidateId?: string;
   onSaved: () => void;
+  onCancel?: () => void;
 }) {
+  // Strings, so a field can be cleared while typing; empty saves as 0.
   const [form, setForm] = useState({
-    forCount:      initial.offlineForCount      ?? 0,
-    againstCount:  initial.offlineAgainstCount  ?? 0,
-    abstainCount:  initial.offlineAbstainCount  ?? 0,
-    forShares:     initial.offlineForShares     ?? 0,
-    againstShares: initial.offlineAgainstShares ?? 0,
-    abstainShares: initial.offlineAbstainShares ?? 0,
+    forCount:      String(initial.offlineForCount      ?? 0),
+    againstCount:  String(initial.offlineAgainstCount  ?? 0),
+    abstainCount:  String(initial.offlineAbstainCount  ?? 0),
+    forShares:     String(initial.offlineForShares     ?? 0),
+    againstShares: String(initial.offlineAgainstShares ?? 0),
+    abstainShares: String(initial.offlineAbstainShares ?? 0),
   });
-
   const { mutate, isPending } = useRecordOfflineVotes();
+  const num = (v: string) => Math.max(0, Math.floor(Number(v.replace(/,/g, "")) || 0));
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setForm((f) => ({ ...f, [k]: e.target.value.replace(/[^0-9]/g, "") }));
 
-  function field(k: keyof typeof form, label: string) {
-    return (
-      <div>
-        <label className="block text-xs text-[hsl(var(--muted-foreground))] mb-1">{label}</label>
-        <Input
-          type="number"
-          min={0}
-          className="h-8 text-sm"
-          value={form[k]}
-          onChange={(e) => setForm((f) => ({ ...f, [k]: Number(e.target.value) }))}
-        />
-      </div>
-    );
+  const rows: { label: string; color: string; count: keyof typeof form; shares: keyof typeof form }[] = [
+    { label: "For",     color: "#16a34a", count: "forCount",     shares: "forShares" },
+    { label: "Against", color: "#dc2626", count: "againstCount", shares: "againstShares" },
+    { label: "Abstain", color: "#9ca3af", count: "abstainCount", shares: "abstainShares" },
+  ];
+  const totalVotes  = rows.reduce((a, r) => a + num(form[r.count]), 0);
+  const totalShares = rows.reduce((a, r) => a + num(form[r.shares]), 0);
+
+  function save() {
+    const data = {
+      forCount: num(form.forCount), againstCount: num(form.againstCount), abstainCount: num(form.abstainCount),
+      forShares: num(form.forShares), againstShares: num(form.againstShares), abstainShares: num(form.abstainShares),
+    };
+    mutate({ eventId, resolutionId, data: candidateId ? { ...data, candidateId } : data }, { onSuccess: onSaved });
   }
 
+  const inputCls = "h-10 w-full rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--background))] px-3 text-right text-base tabular-nums focus:outline-none focus:ring-2 focus:ring-[hsl(var(--primary)/0.3)]";
+
   return (
-    <div className="mt-4 pt-4 border-t border-[hsl(var(--border))]">
-      <p className="text-xs font-semibold text-[hsl(var(--foreground))] mb-3">In-room (offline) votes</p>
-      <div className="grid grid-cols-3 gap-3 mb-3">
-        {field("forCount",      "For (count)")}
-        {field("againstCount",  "Against (count)")}
-        {field("abstainCount",  "Abstain (count)")}
+    <div className="mt-4 rounded-xl border border-[hsl(var(--border))] overflow-hidden">
+      <div className="px-4 py-3 bg-[hsl(var(--muted)/0.4)] border-b border-[hsl(var(--border))]">
+        <p className="text-sm font-semibold text-[hsl(var(--foreground))]">In-room votes</p>
+        <p className="text-xs text-[hsl(var(--muted-foreground))] mt-0.5">
+          Totals counted in the room (show of hands or paper ballots). Saving replaces the previous in-room totals.
+        </p>
       </div>
-      <div className="grid grid-cols-3 gap-3 mb-4">
-        {field("forShares",     "For (shares)")}
-        {field("againstShares", "Against (shares)")}
-        {field("abstainShares", "Abstain (shares)")}
+      <div className="p-4">
+        <div className="grid grid-cols-[110px_minmax(0,1fr)_minmax(0,1fr)] gap-x-4 gap-y-2.5 items-center max-w-2xl">
+          <span />
+          <span className="text-xs font-semibold uppercase tracking-wide text-[hsl(var(--muted-foreground))] text-right">Votes</span>
+          <span className="text-xs font-semibold uppercase tracking-wide text-[hsl(var(--muted-foreground))] text-right">Shares</span>
+          {rows.map((r) => (
+            <div key={r.label} className="contents">
+              <span className="inline-flex items-center gap-2 text-sm font-medium text-[hsl(var(--foreground))]">
+                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: r.color }} /> {r.label}
+              </span>
+              <input inputMode="numeric" className={inputCls} value={form[r.count]} onChange={set(r.count)} aria-label={`${r.label} votes`} />
+              <input inputMode="numeric" className={inputCls} value={form[r.shares]} onChange={set(r.shares)} aria-label={`${r.label} shares`} />
+            </div>
+          ))}
+          <span className="text-sm font-semibold text-[hsl(var(--foreground))] pt-2 border-t border-[hsl(var(--border))]">Total</span>
+          <span className="text-right text-base font-semibold tabular-nums pt-2 border-t border-[hsl(var(--border))] pr-3">{totalVotes.toLocaleString()}</span>
+          <span className="text-right text-base font-semibold tabular-nums pt-2 border-t border-[hsl(var(--border))] pr-3">{totalShares.toLocaleString()}</span>
+        </div>
+        <div className="flex justify-end gap-2 mt-4">
+          {onCancel && <Button size="sm" variant="outline" onClick={onCancel} disabled={isPending}>Cancel</Button>}
+          <Button size="sm" disabled={isPending} onClick={save}>{isPending ? "Saving…" : "Save in-room votes"}</Button>
+        </div>
       </div>
-      <Button
-        size="sm"
-        disabled={isPending}
-        onClick={() =>
-          mutate(
-            { eventId, resolutionId, data: candidateId ? { ...form, candidateId } : form },
-            { onSuccess: onSaved }
-          )
-        }
-      >
-        {isPending ? "Saving…" : "Save Offline Votes"}
-      </Button>
     </div>
   );
 }
@@ -217,13 +230,10 @@ function CandidateBlock({
         </div>
       </div>
 
-      {!readOnly && (
-        <button
-          className="mt-3 text-xs text-[hsl(var(--primary))] underline underline-offset-2"
-          onClick={() => setShowOffline((v) => !v)}
-        >
-          {showOffline ? "Hide" : "Enter in-room votes…"}
-        </button>
+      {!readOnly && !showOffline && (
+        <Button size="sm" variant="outline" className="mt-3 gap-1.5" onClick={() => setShowOffline(true)}>
+          <Users className="h-3.5 w-3.5" /> Enter in-room votes
+        </Button>
       )}
       {!readOnly && showOffline && (
         <OfflineVoteForm
@@ -232,6 +242,7 @@ function CandidateBlock({
           candidateId={c.id}
           initial={c}
           onSaved={() => setShowOffline(false)}
+          onCancel={() => setShowOffline(false)}
         />
       )}
     </div>
@@ -319,14 +330,14 @@ function ResolutionSummary({ res }: { res: ResolutionResult }) {
 
   return (
     <div className="mt-2">
-      <div className="flex items-center gap-3 text-xs">
+      <div className="flex items-center gap-3 text-sm">
         {outcome.tone === "open" ? (
           <span className="inline-flex items-center gap-1.5 font-semibold text-green-700">
-            <span className="h-1.5 w-1.5 rounded-full bg-green-500 animate-pulse" /> Voting open
+            <span className="h-2 w-2 rounded-full bg-green-500 animate-pulse" /> Voting open
           </span>
         ) : (
           <span className={`inline-flex items-center gap-1 font-semibold ${VOTE_OUTCOME_CLASS[outcome.tone]}`}>
-            <Icon className="h-3.5 w-3.5" /> {outcome.label}
+            <Icon className="h-4 w-4" /> {outcome.label}
           </span>
         )}
         <span className="text-[hsl(var(--muted-foreground))] tabular-nums">
@@ -334,16 +345,16 @@ function ResolutionSummary({ res }: { res: ResolutionResult }) {
         </span>
       </div>
       {tV > 0 && (
-        <div className="mt-2.5 grid gap-1.5 max-w-2xl">
+        <div className="mt-3 grid gap-2.5 max-w-3xl">
           {rows.map((r) => {
             const p = pct(r.s, r.v);
             return (
-              <div key={r.label} className="grid grid-cols-[64px_minmax(0,1fr)_56px_180px] items-center gap-3 text-xs">
-                <span className="text-[hsl(var(--muted-foreground))]">{r.label}</span>
-                <div className="h-1.5 rounded-full bg-[hsl(var(--muted))] overflow-hidden">
+              <div key={r.label} className="grid grid-cols-[80px_minmax(0,1fr)_64px_220px] items-center gap-4 text-sm">
+                <span className="font-medium text-[hsl(var(--foreground))]">{r.label}</span>
+                <div className="h-2.5 rounded-full bg-[hsl(var(--muted))] overflow-hidden">
                   <div className="h-full rounded-full transition-all duration-500" style={{ width: `${Math.min(p, 100)}%`, backgroundColor: r.color }} />
                 </div>
-                <span className="text-right font-semibold tabular-nums text-[hsl(var(--foreground))]">{fmtPct(p)}</span>
+                <span className="text-right text-base font-bold tabular-nums" style={{ color: r.color === "#9ca3af" ? undefined : r.color }}>{fmtPct(p)}</span>
                 <span className="text-[hsl(var(--muted-foreground))] tabular-nums whitespace-nowrap">
                   {r.v.toLocaleString()} vote{r.v === 1 ? "" : "s"}{byShares ? ` · ${r.s.toLocaleString()} share${r.s === 1 ? "" : "s"}` : ""}
                 </span>
@@ -534,13 +545,10 @@ function ResolutionCard({
           {/* Offline vote entry — single-subject resolutions only; a Candidate Poll's
               in-room votes are entered per-nominee inside each CandidateBlock above.
               Hidden for Viewer (read-only). */}
-          {!isCandidatePoll && !readOnly && (
-            <button
-              className="mt-4 text-xs text-[hsl(var(--primary))] underline underline-offset-2"
-              onClick={() => setShowOffline((v) => !v)}
-            >
-              {showOffline ? "Hide" : "Enter in-room votes…"}
-            </button>
+          {!isCandidatePoll && !readOnly && !showOffline && (
+            <Button size="sm" variant="outline" className="mt-4 gap-1.5" onClick={() => setShowOffline(true)}>
+              <Users className="h-3.5 w-3.5" /> Enter in-room votes
+            </Button>
           )}
           {!isCandidatePoll && !readOnly && showOffline && (
             <OfflineVoteForm
@@ -548,6 +556,7 @@ function ResolutionCard({
               resolutionId={res.id}
               initial={res}
               onSaved={() => setShowOffline(false)}
+              onCancel={() => setShowOffline(false)}
             />
           )}
         </div>
