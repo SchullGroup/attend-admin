@@ -352,7 +352,7 @@ export default function ParticipantDetailPage({
           )}
 
           {/* Liveness (selfie) — super admin, every organisation's desk checks (2026-12-04) */}
-          {p && (p as any).liveness && <AdminLivenessCard liveness={(p as any).liveness} userId={id} />}
+          {p && ((p as any).liveness || (p as any).ninSelfie) && <AdminLivenessCard liveness={(p as any).ninSelfie && !(p as any).liveness?.ninSelfie ? { ...((p as any).liveness ?? {}), ninSelfie: (p as any).ninSelfie } : (p as any).liveness} userId={id} />}
 
           {/* Activity card — shown when participant data is available */}
           {p && (

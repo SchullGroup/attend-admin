@@ -12,8 +12,11 @@
  * The fallback can go once every environment has the 12-02 build.
  */
 
-import { Gavel, UserRound, Calculator, Loader2 } from "lucide-react";
-import { useEventProxies, type EventProxy, type ProxyHolderTotal } from "@/api/client-proxies";
+import { useState } from "react";
+import { Gavel, UserRound, Calculator, Loader2, Vote } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ProxyFormVotesDialog } from "./ProxyFormVotesDialog";
+import { useEventProxies, proxyDisplayName, type EventProxy, type ProxyHolderTotal } from "@/api/client-proxies";
 
 const CLIENT_LIMIT = 100;
 
@@ -43,7 +46,13 @@ function totalsFrom(rows: EventProxy[]): ProxyHolderTotal[] {
   return [...map.values()].sort((a, b) => b.shares - a.shares);
 }
 
-export function ProxyHolderTotals({ eventId, serverTotals }: { eventId: string; serverTotals?: ProxyHolderTotal[] }) {
+/** Key the form-votes endpoint takes. Server sends it (12-08); Chairman is always "CHAIRMAN". */
+function voteKey(t: ProxyHolderTotal) {
+  return t.key ?? (t.proxyType === "CHAIRMAN" ? "CHAIRMAN" : null);
+}
+
+export function ProxyHolderTotals({ eventId, serverTotals, canRecord = false }: { eventId: string; serverTotals?: ProxyHolderTotal[]; canRecord?: boolean }) {
+  const [votesFor, setVotesFor] = useState<ProxyHolderTotal | null>(null);
   const needClient = !serverTotals;
   const { data, isLoading } = useEventProxies(eventId, { source: "FORM", size: CLIENT_LIMIT, page: 0, enabled: needClient });
 
@@ -79,17 +88,18 @@ export function ProxyHolderTotals({ eventId, serverTotals }: { eventId: string; 
             <th className="px-3 py-2 font-semibold text-right">Proxies counted</th>
             <th className="px-3 py-2 font-semibold text-right">Shares to vote</th>
             <th className="px-4 py-2 font-semibold text-right">Not counted</th>
+            <th className="px-4 py-2" />
           </tr>
         </thead>
         <tbody className="divide-y divide-[hsl(var(--border))]">
           {totals.map((t) => (
-            <tr key={`${t.proxyType}-${t.proxyName}`}>
+            <tr key={`${t.proxyType}-${t.key ?? t.proxyName}`}>
               <td className="px-4 py-2.5 font-medium text-[hsl(var(--foreground))]">
                 <span className="inline-flex items-center gap-1.5">
                   {t.proxyType === "CHAIRMAN"
                     ? <Gavel className="h-3.5 w-3.5 text-[hsl(var(--muted-foreground))]" />
                     : <UserRound className="h-3.5 w-3.5 text-[hsl(var(--muted-foreground))]" />}
-                  {t.proxyName}
+                  {proxyDisplayName(t)}
                 </span>
               </td>
               <td className="px-3 py-2.5 text-right tabular-nums">{fmt(t.forms)}</td>
@@ -97,6 +107,14 @@ export function ProxyHolderTotals({ eventId, serverTotals }: { eventId: string; 
               <td className="px-4 py-2.5 text-right tabular-nums text-xs text-[hsl(var(--muted-foreground))]"
                 title="Forms whose shareholder registered or walked in. They're counted (and vote) as themselves.">
                 {t.formsOnFile ? <>{fmt(t.formsOnFile)} form{t.formsOnFile === 1 ? "" : "s"} · <span className="line-through">{fmt(t.sharesOnFile ?? 0)}</span></> : "—"}
+              </td>
+              <td className="px-4 py-2 text-right">
+                {voteKey(t) && (
+                  <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={() => setVotesFor(t)}
+                    title="Enter the votes written on this proxy's paper forms">
+                    <Vote className="h-3.5 w-3.5" /> {canRecord ? "Record votes" : "View votes"}
+                  </Button>
+                )}
               </td>
             </tr>
           ))}
@@ -108,10 +126,20 @@ export function ProxyHolderTotals({ eventId, serverTotals }: { eventId: string; 
               <td className="px-3 py-2 text-right tabular-nums text-xs font-semibold">{fmt(all.forms)}</td>
               <td className="px-3 py-2 text-right tabular-nums font-bold">{fmt(all.shares)}</td>
               <td className="px-4 py-2 text-right tabular-nums text-xs text-[hsl(var(--muted-foreground))]">{all.onFile ? `${fmt(all.onFile)} forms` : "—"}</td>
+              <td />
             </tr>
           </tfoot>
         )}
       </table>
+      <ProxyFormVotesDialog
+        eventId={eventId}
+        holderKey={votesFor ? voteKey(votesFor) : null}
+        holderName={votesFor ? proxyDisplayName(votesFor) : ""}
+        holderType={votesFor?.proxyType}
+        open={!!votesFor}
+        onOpenChange={(o) => { if (!o) setVotesFor(null); }}
+        canEdit={canRecord}
+      />
     </div>
   );
 }

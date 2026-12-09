@@ -13,7 +13,7 @@
  * and a red "Failed") stay one string from now on.
  */
 
-export type VoteOutcomeTone = "passed" | "failed" | "pending";
+export type VoteOutcomeTone = "passed" | "failed" | "pending" | "open";
 
 export interface VoteOutcome {
   label: string;
@@ -25,7 +25,12 @@ export interface VoteOutcome {
  *                   for, against and abstain, online and offline combined.
  * @param passed     the backend's own verdict, only consulted once votes exist.
  */
-export function voteOutcome(totalVotes: number | null | undefined, passed: boolean): VoteOutcome {
+export function voteOutcome(totalVotes: number | null | undefined, passed: boolean, status?: string | null): VoteOutcome {
+  // Passed / Failed are verdicts on a CLOSED vote. While voting is open the
+  // running count is not an outcome — showing "Failed" mid-vote reads as final.
+  const st = (status ?? "").toUpperCase();
+  if (st === "OPEN") return { label: "Voting open", tone: "open" };
+  if (st && st !== "CLOSED" && st !== "PASSED" && st !== "FAILED") return { label: "Not started", tone: "pending" };
   if (!totalVotes || totalVotes <= 0) return { label: "No votes yet", tone: "pending" };
   return passed
     ? { label: "Passed", tone: "passed" }
@@ -37,4 +42,5 @@ export const VOTE_OUTCOME_CLASS: Record<VoteOutcomeTone, string> = {
   passed:  "text-green-600",
   failed:  "text-red-500",
   pending: "text-[hsl(var(--muted-foreground))]",
+  open:    "text-green-700",
 };

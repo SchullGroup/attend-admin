@@ -98,6 +98,8 @@ interface Props {
   eventId:      string;
   /** AGM/EGM: always show the Liveness column (dashes until the backend sends `liveness`). */
   isAGM?:       boolean;
+  /** Event uses the NIN selfie check: always show the NIN selfie column. */
+  isNinEvent?:  boolean;
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
@@ -109,7 +111,7 @@ function rowsOf(res: any): any[] {
   return res?.attendees ?? res?.content ?? res?.participants ?? res?.data ?? [];
 }
 
-export function EventAttendeesTab({ participants: firstPage, eventId, isAGM = false }: Props) {
+export function EventAttendeesTab({ participants: firstPage, eventId, isAGM = false, isNinEvent = false }: Props) {
   const exportMutation = useExportAttendees();
   // The participant profile page (/participants/{id}) is a super-admin surface.
   // Client admins / event managers / viewers see the attendee as plain text —
@@ -136,6 +138,8 @@ export function EventAttendeesTab({ participants: firstPage, eventId, isAGM = fa
   const showShares = !isSuperAdmin;
   // Liveness column (2026-12-04): AGM/EGM attendees carry `liveness` (SELFIE | STAFF | WAIVED | null).
   const showLiveness = isAGM || participants.some((p: any) => p && Object.prototype.hasOwnProperty.call(p, "liveness"));
+  // NIN selfie column (2026-12-07): Innovation / Launch events; `ninSelfie` = SELFIE | SUPPORT | WAIVED | null.
+  const showNinSelfie = isNinEvent || participants.some((p: any) => p && Object.prototype.hasOwnProperty.call(p, "ninSelfie"));
   const totalShareUnits: number | undefined = showShares ? res?.totalShareUnits : undefined;
   const from = total === 0 ? 0 : page * PAGE_SIZE + 1;
   const to = Math.min(total, page * PAGE_SIZE + participants.length);
@@ -230,6 +234,7 @@ export function EventAttendeesTab({ participants: firstPage, eventId, isAGM = fa
               {showShares && <th className="px-5 py-3 text-right">Shares</th>}
               <th className="px-5 py-3 text-left">KYC Status</th>
               {showLiveness && <th className="px-5 py-3 text-left">Liveness</th>}
+              {showNinSelfie && <th className="px-5 py-3 text-left">NIN selfie</th>}
               <th className="px-5 py-3 text-left">Account Status</th>
               <th className="px-5 py-3 text-left">Date Registered</th>
             </tr>
@@ -296,6 +301,12 @@ export function EventAttendeesTab({ participants: firstPage, eventId, isAGM = fa
                   {showLiveness && (
                     <td className="px-5 py-3">
                       <LivenessBadge value={p.liveness} />
+                    </td>
+                  )}
+
+                  {showNinSelfie && (
+                    <td className="px-5 py-3">
+                      <LivenessBadge value={p.ninSelfie} />
                     </td>
                   )}
 

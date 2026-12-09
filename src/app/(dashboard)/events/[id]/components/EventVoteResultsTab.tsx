@@ -19,7 +19,7 @@ function VoteRow({ label, value, pct, color }: { label: string; value: number; p
   );
 }
 
-function CandidateResultRow({ c }: { c: NonNullable<ResolutionResult["candidates"]>[number] }) {
+function CandidateResultRow({ c, status }: { c: NonNullable<ResolutionResult["candidates"]>[number]; status?: string }) {
   const total = (c.combinedForCount ?? 0) + (c.combinedAgainstCount ?? 0) + (c.combinedAbstainCount ?? 0);
   const pctOf = (v: number) => (total > 0 ? Math.round((v / total) * 100) : 0);
   return (
@@ -33,8 +33,8 @@ function CandidateResultRow({ c }: { c: NonNullable<ResolutionResult["candidates
             </span>
           )}
         </p>
-        <span className={`text-xs font-semibold ${c.passed ? "text-green-600" : "text-red-500"}`}>
-          {voteOutcome(total, !!c.passed).label}
+        <span className={`text-xs font-semibold ${(status ?? "").toUpperCase() === "OPEN" ? "text-green-700" : c.passed ? "text-green-600" : "text-red-500"}`}>
+          {voteOutcome(total, !!c.passed, status).label}
         </span>
       </div>
       {c.bio && <p className="text-xs text-[hsl(var(--muted-foreground))] mb-2">{c.bio}</p>}
@@ -97,7 +97,7 @@ function ResolutionCard({ res, index }: { res: ResolutionResult; index: number }
             ) : (
               [...candidates]
                 .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-                .map((c) => <CandidateResultRow key={c.id} c={c} />)
+                .map((c) => <CandidateResultRow key={c.id} c={c} status={res.status} />)
             )}
           </div>
         ) : (
