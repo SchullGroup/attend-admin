@@ -352,15 +352,31 @@ export function useSaveProxyForm() {
 export function useDeleteProxyForm() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ eventId, proxyId }: { eventId: string; proxyId: string }) => {
-      await apiClient.delete(`/api/v1/client/votes/${eventId}/proxies/${proxyId}`);
+    /** withVotes (12-10): also remove the votes entered from this form, only allowed while none of them is on a closed resolution. */
+    mutationFn: async ({ eventId, proxyId, withVotes }: { eventId: string; proxyId: string; withVotes?: boolean }) => {
+      const res = await apiClient.delete(`/api/v1/client/votes/${eventId}/proxies/${proxyId}`, withVotes ? { params: { withVotes: true } } : undefined);
+      const d = res?.data?.data ?? res?.data;
+      return { votesRemoved: Number(d?.votesRemoved ?? 0) };
     },
-    onSuccess: (_d, { eventId }) => {
+    onSuccess: (r, { eventId }) => {
       queryClient.invalidateQueries({ queryKey: ["proxies", "list"] });
+      queryClient.invalidateQueries({ queryKey: formVotesKeys.all(eventId) });
+      queryClient.invalidateQueries({ queryKey: ["clientVotes", "results", eventId] });
       queryClient.invalidateQueries({ queryKey: ["live", "detail", eventId] });
-      popup.success("Proxy Form Removed", "Its shares no longer count toward quorum through this form.", 2500);
+      popup.success(
+        "Proxy Form Removed",
+        r.votesRemoved
+          ? `The form and its ${r.votesRemoved} vote${r.votesRemoved === 1 ? "" : "s"} were removed.`
+          : "Its shares no longer count toward quorum through this form.",
+        2500,
+      );
     },
-    onError: (e) => parseAndToastApiError(e, "Failed to remove the proxy form."),
+    // Plain delete: PROXY_FORM_HAS_VOTES is handled by the caller (offers "Remove form and votes").
+    // withVotes: a 409 here means a vote was counted on a closed resolution; the backend message names it.
+    onError: (e: any, { withVotes }) => {
+      if (!withVotes && e?.response?.data?.code === "PROXY_FORM_HAS_VOTES") return;
+      parseAndToastApiError(e, "Failed to remove the proxy form.");
+    },
   });
 }
 
@@ -406,7 +422,14 @@ export interface FormVoteCell {
   votedBy?:     "HOLDER" | "PROXY";
 }
 
-export interface FormVotesResolution { id: string; order: number; title: string; status: string; type?: string }
+export interface FormVotesResolution {
+  id: string; order: number; title: string; status: string; type?: string;
+  /** 12-10: proxy-form votes can be entered now (before opening too, until it closes). Older backend: absent → OPEN only. */
+  acceptsProxyVotes?: boolean;
+}
+/** Can staff enter paper-form votes on this resolution right now? */
+export const acceptsFormVotes = (r?: FormVotesResolution) =>
+  !!r && (r.acceptsProxyVotes ?? r.status?.toUpperCase() === "OPEN");
 
 export interface FormVotesRow {
   proxyId:        string;
@@ -516,6 +539,8 @@ export function useDeleteProxyFormVote() {
 export const FORM_VOTE_SKIP_LABEL: Record<string, string> = {
   HOLDING_ALREADY_VOTED:        "the shareholder already voted themselves",
   RESOLUTION_NOT_OPEN:          "the resolution isn't open",
+  RESOLUTION_CLOSED:            "voting on the resolution has closed",
+  EVENT_ENDED:                  "the meeting has ended",
   NOT_COUNTED_VIA_PROXY:        "the shareholder registered or walked in, so votes themselves",
   HOLDING_NOT_ON_REGISTER:      "the holding is no longer on the register",
   CANDIDATE_POLL_NOT_SUPPORTED: "candidate polls aren't supported here yet",

@@ -131,7 +131,18 @@ export function ProxiesSection({
     popup.confirm(
       "Remove this proxy form?",
       `${p.grantorName}'s form (proxy: ${proxyDisplayName(p)}) will be removed. Their shares stop counting toward quorum through it.`,
-      () => deleteForm.mutate({ eventId, proxyId: p.id }),
+      () => deleteForm.mutate({ eventId, proxyId: p.id }, {
+        onError: (e: any) => {
+          if (e?.response?.data?.code !== "PROXY_FORM_HAS_VOTES") return;
+          // Votes were already entered from this form (e.g. before the AGM). Offer to remove them with it.
+          popup.confirm(
+            "This form has votes entered",
+            `Votes have already been entered from ${p.grantorName}'s form. Remove the form and its votes together? If one of its votes was counted on a closed resolution, the form has to stay.`,
+            () => deleteForm.mutate({ eventId, proxyId: p.id, withVotes: true }),
+            undefined, "Remove form and votes", "Cancel",
+          );
+        },
+      }),
       undefined, "Remove form", "Cancel",
     );
   }
@@ -390,14 +401,12 @@ export function ProxiesSection({
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs uppercase tracking-wide text-[hsl(var(--muted-foreground))] border-b border-[hsl(var(--border))]">
-                <th className="px-5 py-2.5 font-semibold">Proxy</th>
-                <th className="px-3 py-2.5 font-semibold">On behalf of</th>
-                <th className="px-3 py-2.5 font-semibold text-right">Shares</th>
-                <th className="px-3 py-2.5 font-semibold">Source</th>
-                <th className="px-3 py-2.5 font-semibold">Lodged</th>
-                <th className="px-3 py-2.5 font-semibold">Proxy Code</th>
-                <th className="px-3 py-2.5 font-semibold">Status</th>
-                {(canMark || canEnterForms) && <th className="px-5 py-2.5" />}
+                <th className="px-5 py-3 font-semibold">Proxy</th>
+                <th className="px-4 py-3 font-semibold">On behalf of</th>
+                <th className="px-4 py-3 font-semibold text-right whitespace-nowrap">Shares</th>
+                <th className="px-4 py-3 font-semibold whitespace-nowrap">Lodged</th>
+                <th className="px-4 py-3 font-semibold">Status</th>
+                {(canMark || canEnterForms) && <th className="px-5 py-3 w-px" />}
               </tr>
             </thead>
             <tbody className="divide-y divide-[hsl(var(--border))]">
@@ -414,16 +423,20 @@ export function ProxiesSection({
                   key={p.id}
                   className={superseded || coveredByHolder ? "bg-[hsl(var(--muted)/0.45)] text-[hsl(var(--muted-foreground))] [&_*]:!text-[hsl(var(--muted-foreground))]" : undefined}
                 >
-                  <td className="px-5 py-3">
-                    <p className="font-medium text-[hsl(var(--foreground))] inline-flex items-center gap-1.5">
+                  <td className="px-5 py-3.5 align-top min-w-[220px]">
+                    <p className="font-medium text-[hsl(var(--foreground))] flex items-center gap-1.5 whitespace-nowrap">
                       {p.proxyType === "CHAIRMAN" && <Gavel className="h-3.5 w-3.5 text-[hsl(var(--muted-foreground))]" />}
                       {proxyDisplayName(p)}
+                      <span className={`ml-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${isForm ? "bg-violet-100 text-violet-700" : "bg-[hsl(var(--muted))] text-[hsl(var(--muted-foreground))]"}`}>
+                        {isForm ? "Paper form" : "App"}
+                      </span>
                     </p>
-                    <p className="text-xs text-[hsl(var(--muted-foreground))]">
-                      {[p.proxyEmail, p.proxyPhone].filter(Boolean).join(" · ")}
-                    </p>
+                    {p.proxyEmail && <p className="text-xs text-[hsl(var(--muted-foreground))] truncate max-w-[260px]" title={p.proxyEmail}>{p.proxyEmail}</p>}
+                    {p.proxyPhone && <p className="text-xs text-[hsl(var(--muted-foreground))]">{p.proxyPhone}</p>}
+                    {isForm && p.formReference && <p className="text-xs text-[hsl(var(--muted-foreground))] font-mono">Form {p.formReference}</p>}
+                    {p.proxyCode && <div className="mt-1"><CopyableCode code={p.proxyCode} /></div>}
                   </td>
-                  <td className="px-3 py-3">
+                  <td className="px-4 py-3.5 align-top">
                     <p className="text-[hsl(var(--foreground))]">{p.grantorName}</p>
                     {p.grantorEmail && (
                       <p className="text-xs text-[hsl(var(--muted-foreground))]">{p.grantorEmail}</p>
@@ -431,64 +444,52 @@ export function ProxiesSection({
                     {p.chn && <p className="text-xs text-[hsl(var(--muted-foreground))] font-mono truncate max-w-[220px]" title={p.chn}>CHN {p.chn}</p>}
                   </td>
                   <td
-                    className={`px-3 py-3 text-right tabular-nums ${coveredByHolder ? "text-[hsl(var(--muted-foreground))]" : "text-[hsl(var(--foreground))]"}`}
+                    className={`px-4 py-3.5 align-top text-right tabular-nums whitespace-nowrap ${coveredByHolder ? "text-[hsl(var(--muted-foreground))]" : "text-[hsl(var(--foreground))]"}`}
                     title={coveredByHolder ? "Counted once, as the shareholder. Not added again through this proxy." : undefined}
                   >
                     <span className={coveredByHolder || superseded ? "line-through decoration-1" : undefined}>
                       {p.sharesRepresented != null ? p.sharesRepresented.toLocaleString() : "—"}
                     </span>
-                    {(coveredByHolder || superseded) && <p className="text-[10px] no-underline mt-0.5">not counted</p>}
+                    {(coveredByHolder || superseded) && <p className="text-xs mt-0.5">not counted</p>}
                   </td>
-                  <td className="px-3 py-3">
-                    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${isForm ? "bg-violet-100 text-violet-700" : "bg-[hsl(var(--muted))] text-[hsl(var(--muted-foreground))]"}`}>
-                      {isForm ? "Paper form" : "App"}
-                    </span>
-                    {isForm && p.formReference && <p className="text-[10px] text-[hsl(var(--muted-foreground))] mt-0.5 font-mono">{p.formReference}</p>}
-                  </td>
-                  <td className="px-3 py-3 text-xs text-[hsl(var(--muted-foreground))]">
+                  <td className="px-4 py-3.5 align-top text-sm text-[hsl(var(--muted-foreground))] whitespace-nowrap">
                     {fmtWhen(isForm ? (p.enteredAt ?? p.assignedAt) : p.assignedAt)}
-                    {isForm && p.enteredBy && <p className="text-[10px] mt-0.5">by {p.enteredBy}</p>}
+                    {isForm && p.enteredBy && <p className="text-xs mt-0.5 truncate max-w-[160px]" title={p.enteredBy}>by {p.enteredBy}</p>}
                   </td>
-                  <td className="px-3 py-3">
-                    {p.proxyCode
-                      ? <CopyableCode code={p.proxyCode} />
-                      : <span className="text-xs text-[hsl(var(--muted-foreground))] italic">—</span>
-                    }
-                  </td>
-                  <td className="px-3 py-3">
+                  <td className="px-4 py-3.5 align-top min-w-[200px]">
                     <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_STYLE[statusKey] ?? "bg-[hsl(var(--muted))] text-[hsl(var(--muted-foreground))]"}`}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${STATUS_STYLE[statusKey] ?? "bg-[hsl(var(--muted))] text-[hsl(var(--muted-foreground))]"}`}
                       title={superseded ? "Replaced by a paper proxy form. No longer counts." : isForm ? "Counts toward quorum now, and as checked in once the event is live." : undefined}
                     >
                       {p.status === "ATTENDED" && !isForm && <CheckCircle2 className="h-3 w-3" />}
                       {statusLabel}
                     </span>
                     {superseded && p.supersededAt && (
-                      <p className="text-[10px] text-[hsl(var(--muted-foreground))] mt-0.5">by paper form · {fmtWhen(p.supersededAt)}</p>
+                      <p className="text-xs text-[hsl(var(--muted-foreground))] mt-1">by paper form · {fmtWhen(p.supersededAt)}</p>
                     )}
                     {coveredByHolder && (
                       <p
-                        className="text-[10px] text-[hsl(var(--muted-foreground))] mt-0.5"
+                        className="text-xs text-[hsl(var(--muted-foreground))] mt-1 max-w-[240px]"
                         title="The shareholder is registered or checked in, so they count as themselves. This proxy adds nothing to quorum and can't vote resolutions the holder voted."
                       >
-                        Holder counted instead{p.countedVia === "WALK_IN" ? " (walk-in)" : " (registered)"}
-                        {!!p.holderVotedResolutions && <> · holder voted {p.holderVotedResolutions}</>}
+                        Shareholder {p.countedVia === "WALK_IN" ? "walked in" : "registered"}, so counts as themselves
+                        {!!p.holderVotedResolutions && <>. Voted on {p.holderVotedResolutions} resolution{p.holderVotedResolutions === 1 ? "" : "s"}.</>}
                       </p>
                     )}
                     {p.status === "ATTENDED" && p.attendedAt && (
-                      <p className="text-[10px] text-[hsl(var(--muted-foreground))] mt-0.5">{fmtWhen(p.attendedAt)}</p>
+                      <p className="text-xs text-[hsl(var(--muted-foreground))] mt-1">{fmtWhen(p.attendedAt)}</p>
                     )}
                   </td>
                   {(canMark || canEnterForms) && (
-                    <td className="px-5 py-3 text-right whitespace-nowrap">
+                    <td className="px-5 py-3.5 align-top text-right whitespace-nowrap">
                       {isForm && (
                         <div className="inline-flex items-center gap-1">
                           {canEnterForms && (
                             <>
-                              <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => openEditForm(p)} title="Correct this form">
+                              <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => openEditForm(p)} title="Correct this form">
                                 <Pencil className="h-3.5 w-3.5" />
                               </Button>
-                              <Button variant="ghost" size="sm" className="h-7 w-7 p-0 hover:text-red-600 hover:bg-red-50" disabled={deleteForm.isPending} onClick={() => confirmRemoveForm(p)} title="Remove this form">
+                              <Button variant="ghost" size="sm" className="h-8 w-8 p-0 hover:text-red-600 hover:bg-red-50" disabled={deleteForm.isPending} onClick={() => confirmRemoveForm(p)} title="Remove this form">
                                 <Trash2 className="h-3.5 w-3.5" />
                               </Button>
                             </>

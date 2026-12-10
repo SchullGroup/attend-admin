@@ -342,6 +342,7 @@ function ResolutionSummary({ res }: { res: ResolutionResult }) {
         )}
         <span className="text-[hsl(var(--muted-foreground))] tabular-nums">
           {tV.toLocaleString()} vote{tV === 1 ? "" : "s"}{byShares ? ` · ${tS.toLocaleString()} shares` : ""}
+          {outcome.tone === "pending" && tV > 0 ? " entered in advance from proxy forms" : ""}
         </span>
       </div>
       {tV > 0 && (
