@@ -84,11 +84,11 @@ export function ProxyHolderTotals({ eventId, serverTotals, canRecord = false }: 
       <table className="w-full text-sm">
         <thead>
           <tr className="text-left text-xs uppercase tracking-wide text-[hsl(var(--muted-foreground))] border-b border-[hsl(var(--border))]">
-            <th className="px-4 py-2 font-semibold">Proxy holder</th>
-            <th className="px-3 py-2 font-semibold text-right">Proxies counted</th>
-            <th className="px-3 py-2 font-semibold text-right">Shares to vote</th>
-            <th className="px-4 py-2 font-semibold text-right">Not counted</th>
-            <th className="px-4 py-2" />
+            <th className="px-4 py-2.5 font-semibold">Proxy holder</th>
+            <th className="px-4 py-2.5 font-semibold text-right w-40">Proxies counted</th>
+            <th className="px-4 py-2.5 font-semibold text-right w-40">Shares to vote</th>
+            <th className="px-4 py-2.5 font-semibold text-right w-48">Not counted</th>
+            <th className="px-4 py-2.5 w-44" />
           </tr>
         </thead>
         <tbody className="divide-y divide-[hsl(var(--border))]">
@@ -106,7 +106,7 @@ export function ProxyHolderTotals({ eventId, serverTotals, canRecord = false }: 
               <td className="px-3 py-2.5 text-right tabular-nums font-bold text-[hsl(var(--foreground))]">{fmt(t.shares)}</td>
               <td className="px-4 py-2.5 text-right tabular-nums text-xs text-[hsl(var(--muted-foreground))]"
                 title="Forms whose shareholder registered or walked in. They're counted (and vote) as themselves.">
-                {t.formsOnFile ? <>{fmt(t.formsOnFile)} form{t.formsOnFile === 1 ? "" : "s"} · <span className="line-through">{fmt(t.sharesOnFile ?? 0)}</span></> : "—"}
+                {t.formsOnFile ? <>{fmt(t.formsOnFile)} form{t.formsOnFile === 1 ? "" : "s"} · {fmt(t.sharesOnFile ?? 0)} shares</> : "—"}
               </td>
               <td className="px-4 py-2 text-right">
                 {voteKey(t) && (
@@ -125,7 +125,7 @@ export function ProxyHolderTotals({ eventId, serverTotals, canRecord = false }: 
               <td className="px-4 py-2 text-xs font-semibold text-[hsl(var(--muted-foreground))]">Total</td>
               <td className="px-3 py-2 text-right tabular-nums text-xs font-semibold">{fmt(all.forms)}</td>
               <td className="px-3 py-2 text-right tabular-nums font-bold">{fmt(all.shares)}</td>
-              <td className="px-4 py-2 text-right tabular-nums text-xs text-[hsl(var(--muted-foreground))]">{all.onFile ? `${fmt(all.onFile)} forms` : "—"}</td>
+              <td className="px-4 py-2 text-right tabular-nums text-xs text-[hsl(var(--muted-foreground))]">{all.onFile ? `${fmt(all.onFile)} form${all.onFile === 1 ? "" : "s"}` : "—"}</td>
               <td />
             </tr>
           </tfoot>

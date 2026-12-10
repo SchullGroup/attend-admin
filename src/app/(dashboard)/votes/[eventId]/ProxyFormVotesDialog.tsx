@@ -415,12 +415,17 @@ function VoteControl({ eventId, form, res, cell, editable }: {
       <ChoiceSwitch size="sm" value={current} disabled={busy} onChange={(choice) => {
         if (choice === current) return;
         setVote.mutate({ eventId, proxyId: form.proxyId, resolutionId: res.id, choice }, {
+          onSuccess: (r) => toast.success(
+            r?.result === "CHANGED" ? `${form.holderName}: changed to ${CHOICE[choice].label} on resolution ${res.order}.`
+              : `${form.holderName}: ${CHOICE[choice].label} recorded on resolution ${res.order}.`,
+          ),
           onError: (e) => toast.error(errMsg(e, "Couldn't save this vote.")),
         });
       }} />
       {current ? (
         <button type="button" disabled={busy} className="text-xs text-[hsl(var(--muted-foreground))] hover:text-red-600 underline-offset-2 hover:underline"
           onClick={() => delVote.mutate({ eventId, proxyId: form.proxyId, resolutionId: res.id }, {
+            onSuccess: () => toast.success(`${form.holderName}: vote on resolution ${res.order} cleared.`),
             onError: (e) => toast.error(errMsg(e, "Couldn't clear this vote.")),
           })}>
           Clear
