@@ -131,7 +131,18 @@ export function ProxiesSection({
     popup.confirm(
       "Remove this proxy form?",
       `${p.grantorName}'s form (proxy: ${proxyDisplayName(p)}) will be removed. Their shares stop counting toward quorum through it.`,
-      () => deleteForm.mutate({ eventId, proxyId: p.id }),
+      () => deleteForm.mutate({ eventId, proxyId: p.id }, {
+        onError: (e: any) => {
+          if (e?.response?.data?.code !== "PROXY_FORM_HAS_VOTES") return;
+          // Votes were already entered from this form (e.g. before the AGM). Offer to remove them with it.
+          popup.confirm(
+            "This form has votes entered",
+            `Votes have already been entered from ${p.grantorName}'s form. Remove the form and its votes together? If one of its votes was counted on a closed resolution, the form has to stay.`,
+            () => deleteForm.mutate({ eventId, proxyId: p.id, withVotes: true }),
+            undefined, "Remove form and votes", "Cancel",
+          );
+        },
+      }),
       undefined, "Remove form", "Cancel",
     );
   }

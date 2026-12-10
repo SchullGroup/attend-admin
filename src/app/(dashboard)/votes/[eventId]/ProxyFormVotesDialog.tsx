@@ -21,7 +21,7 @@ import { popup } from "@/lib/popup-store";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import {
   useProxyFormVotes, useSaveProxyFormVotes, useSetProxyFormVote, useDeleteProxyFormVote,
-  FORM_VOTE_SKIP_LABEL, proxyDisplayName,
+  FORM_VOTE_SKIP_LABEL, proxyDisplayName, acceptsFormVotes,
   type VoteChoice, type FormVoteCell, type FormVotesRow, type FormVotesResolution, type FormVotesTotals,
 } from "@/api/client-proxies";
 
@@ -80,9 +80,10 @@ export function ProxyFormVotesDialog({
   // Open resolutions first, then the rest, each in meeting order.
   const resolutions = useMemo(() => {
     const all = data?.resolutions ?? [];
-    return [...all.filter(isOpenRes), ...all.filter((r) => !isOpenRes(r))];
+    // Resolutions taking votes first, closed ones last, each in meeting order.
+    return [...all.filter(acceptsFormVotes), ...all.filter((r) => !acceptsFormVotes(r))];
   }, [data?.resolutions]);
-  const openRes = resolutions.filter(isOpenRes);
+  const openRes = resolutions.filter(acceptsFormVotes);
 
   useEffect(() => {
     if (resolutions.length && !resolutions.some((r) => r.id === resId)) setResId(resolutions[0].id);
@@ -97,7 +98,7 @@ export function ProxyFormVotesDialog({
   const cellOf = (f: FormVotesRow): FormVoteCell => (res && f.votes?.[res.id]) || { status: "NOT_RECORDED" };
   const votable = res ? forms.filter((f) => isVotable(cellOf(f))) : [];
   const others = res ? forms.filter((f) => !isVotable(cellOf(f))) : [];
-  const editable = canEdit && isOpenRes(res);
+  const editable = canEdit && acceptsFormVotes(res);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -128,7 +129,7 @@ export function ProxyFormVotesDialog({
                   const on = r.id === resId;
                   return (
                     <button key={r.id} type="button" onClick={() => setResId(r.id)}
-                      className={`text-left rounded-lg border px-3 py-2 max-w-[260px] transition-colors ${on ? "border-[hsl(var(--primary))] bg-[hsl(var(--primary)/0.06)] ring-1 ring-[hsl(var(--primary))]" : "border-[hsl(var(--border))] hover:bg-[hsl(var(--muted)/0.5)]"} ${isOpenRes(r) ? "" : "opacity-75"}`}>
+                      className={`text-left rounded-lg border px-3 py-2 max-w-[260px] transition-colors ${on ? "border-[hsl(var(--primary))] bg-[hsl(var(--primary)/0.06)] ring-1 ring-[hsl(var(--primary))]" : "border-[hsl(var(--border))] hover:bg-[hsl(var(--muted)/0.5)]"} ${acceptsFormVotes(r) ? "" : "opacity-75"}`}>
                       <span className="flex items-center gap-2">
                         <span className="text-sm font-semibold text-[hsl(var(--foreground))]">Resolution {r.order}</span>
                         <span className={`text-[11px] font-medium rounded-full px-2 py-0.5 ${b.cls}`}>{b.label}</span>
@@ -145,11 +146,17 @@ export function ProxyFormVotesDialog({
                 {/* 2. Where this resolution stands */}
                 <Summary title={`Resolution ${res.order} · ${res.title}`} t={data?.totals?.[res.id]} name={name} />
 
-                {canEdit && !isOpenRes(res) && (
+                {canEdit && !acceptsFormVotes(res) && (
                   <p className="text-sm rounded-lg bg-[hsl(var(--muted)/0.5)] px-3 py-2 text-[hsl(var(--muted-foreground))]">
                     {res.status?.toUpperCase() === "CLOSED"
                       ? "Voting on this resolution has closed, so these votes can't be changed."
-                      : "Votes can be entered once this resolution is opened."}
+                      : "Votes can't be entered on this resolution yet."}
+                  </p>
+                )}
+
+                {editable && !isOpenRes(res) && (
+                  <p className="text-sm rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-800">
+                    Voting on this resolution hasn&apos;t opened yet. Votes entered now are saved and count when it opens.
                   </p>
                 )}
 
@@ -255,7 +262,15 @@ function ReadOnlyReason({ cell }: { cell: FormVoteCell }) {
       </span>
     );
   }
-  if (cell.status === "NOT_COUNTED_VIA_PROXY") return <>Registered or walked in, so votes themselves</>;
+  if (cell.status === "NOT_COUNTED_VIA_PROXY") {
+    const c = cell.choice ? CHOICE[cell.choice as VoteChoice] : null;
+    return (
+      <>
+        Shareholder is attending, so votes themselves
+        {c && <span className="block text-xs">Form said <span className={`font-semibold ${c.text}`}>{c.label}</span>, set aside (not counted)</span>}
+      </>
+    );
+  }
   if (cell.status === "HOLDING_NOT_ON_REGISTER") return <>No longer on the register</>;
   if (cell.status === "RESOLUTION_CLOSED") return <>No vote entered before voting closed</>;
   return <>—</>;
@@ -352,7 +367,7 @@ function FillRest({ eventId, holderKey, res, openRes }: {
         {others.length > 0 && (
           <label className="inline-flex items-center gap-2 cursor-pointer">
             <input type="checkbox" className="h-4 w-4 accent-[hsl(var(--primary))]" checked={allOpen} onChange={(e) => setAllOpen(e.target.checked)} />
-            Also do {resList(others)} (all open resolutions)
+            Also do {resList(others)}
           </label>
         )}
         <label className="inline-flex items-center gap-2 cursor-pointer">
