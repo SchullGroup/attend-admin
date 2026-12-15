@@ -222,12 +222,11 @@ export default function TeamPage() {
           ) : (
             <Button
               size="sm" variant="ghost"
-              className="h-8 w-8 p-0 text-[hsl(var(--muted-foreground))] opacity-60 group-hover:opacity-100 hover:text-red-600 hover:bg-red-50"
+              className="h-8 gap-1.5 px-2.5 text-xs text-[hsl(var(--muted-foreground))] hover:text-red-600 hover:bg-red-50"
               onClick={() => setConfirmId(member.id)}
               title={`Revoke ${member.fullName}'s access`}
-              aria-label={`Revoke ${member.fullName}'s access`}
             >
-              <ShieldOff className="h-4 w-4" />
+              <ShieldOff className="h-3.5 w-3.5" /> Revoke access
             </Button>
           )}
         </td>
@@ -319,11 +318,11 @@ export default function TeamPage() {
         <table className="w-full table-fixed">
           <thead>
             <tr className="attend-table-header">
-              <th className="px-5 py-3 text-left w-[38%]">Member</th>
-              <th className="px-5 py-3 text-left w-[20%]">Role</th>
-              <th className="px-5 py-3 text-left w-[16%]">Status</th>
-              <th className="px-5 py-3 text-left w-[16%]">Joined</th>
-              <th className="px-5 py-3 text-right w-[10%]"></th>
+              <th className="px-5 py-3 text-left w-[34%]">Member</th>
+              <th className="px-5 py-3 text-left w-[19%]">Role</th>
+              <th className="px-5 py-3 text-left w-[14%]">Status</th>
+              <th className="px-5 py-3 text-left w-[15%]">Joined</th>
+              <th className="px-5 py-3 text-right w-[18%]"></th>
             </tr>
           </thead>
           <tbody>
