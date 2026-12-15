@@ -89,9 +89,15 @@ export interface TeamMember {
   fullName:   string;
   email:      string;
   role:       TeamMemberRole;
+  /** "Sub Admin", "Event Manager"… (2026-12-15) */
+  roleLabel?: string;
   status:     TeamMemberStatus;
   invitedAt?: string;
   joinedAt?:  string;
+  /** For the signed-in user (2026-12-15): may they revoke / reactivate this member? */
+  canRevoke?:     boolean;
+  /** For the signed-in user (2026-12-15): may they change this member's role? Client Admin only. */
+  canChangeRole?: boolean;
 }
 
 export interface TeamMembersResponse {
@@ -380,11 +386,12 @@ export function useChangeTeamMemberRole() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, role }: { id: string; role: TeamMemberRole }) => {
-      await apiClient.patch(`/api/v1/client/organisation/team/${id}/role`, { role });
+      const res = await apiClient.patch(`/api/v1/client/organisation/team/${id}/role`, { role });
+      return (res.data?.data ?? res.data) as TeamMember;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: clientOrgKeys.all });
-      popup.success("Role Updated", "Their new access applies the next time they load a page.", 2500);
+      popup.success("Role Updated", "Their new access applies straight away. They've been emailed.", 2500);
     },
     onError: (error: any) => parseAndToastApiError(error, "Couldn't change the role."),
   });

@@ -24,6 +24,7 @@ import {
 import { UserPlus, Users2, RotateCcw, ShieldOff } from "lucide-react";
 import { formatDate, resolveRole } from "@/lib/utils";
 import { isOwnerLevel, canManageSubAdmins, canManageMember } from "@/lib/permissions";
+import { popup } from "@/lib/popup-store";
 import { useGetMe } from "@/api/auth/hooks";
 
 // ─── Style maps ──────────────────────────────────────────────────────────────
@@ -95,7 +96,22 @@ export default function TeamPage() {
   const myEmail       = String((userResponse?.data as any)?.email ?? "").toLowerCase();
   const isClientAdmin = isOwnerLevel(myRole);      // can invite / manage (name kept for the JSX below)
   const canAppointSub = canManageSubAdmins(myRole);
-  const canManage     = (m: TeamMember) => canManageMember(myRole, m.role, !!myEmail && m.email?.toLowerCase() === myEmail);
+  const isMe          = (m: TeamMember) => !!myEmail && m.email?.toLowerCase() === myEmail;
+  // The backend sends canRevoke / canChangeRole per row for the signed-in user (2026-12-15); local rules are the fallback.
+  const canManage       = (m: TeamMember) => m.canRevoke ?? canManageMember(myRole, m.role, isMe(m));
+  const canChangeRoleOf = (m: TeamMember) => m.role !== "JUDGE" && (m.canChangeRole ?? (canAppointSub && !isMe(m)));
+
+  function changeRole(m: TeamMember, role: TeamMemberRole) {
+    if (role === m.role) return;
+    const go = () => roleMutation.mutate({ id: m.id, role });
+    if (role === "SUB_ADMIN") {
+      popup.confirm(
+        `Make ${m.fullName} a Sub Admin?`,
+        "They'll have the same access as you: shareholder data, registers, events, voting and the team (except Sub Admins and you). You can change this at any time.",
+        go, undefined, "Make Sub Admin", "Cancel",
+      );
+    } else go();
+  }
 
   const [inviteOpen,    setInviteOpen]    = useState(false);
   const [firstName,     setFirstName]     = useState("");
@@ -142,32 +158,16 @@ export default function TeamPage() {
         </td>
         <td className="px-5 py-3 text-sm text-[hsl(var(--muted-foreground))] max-w-[240px] truncate" title={member.email}>{member.email}</td>
         <td className="px-5 py-3">
-          {canAppointSub && !isRevoked && member.role !== "SUB_ADMIN" && member.role !== "JUDGE" ? (
-            <div className="flex items-center gap-2">
-              <RoleBadge role={member.role} />
-              <button
-                type="button"
-                className="text-xs font-medium text-green-700 hover:underline disabled:opacity-50"
-                disabled={roleMutation.isPending}
-                title="Give this person the same access as you, except managing Sub Admins"
-                onClick={() => roleMutation.mutate({ id: member.id, role: "SUB_ADMIN" })}
-              >
-                Make Sub Admin
-              </button>
-            </div>
-          ) : canAppointSub && !isRevoked && member.role === "SUB_ADMIN" ? (
-            <div className="flex items-center gap-2">
-              <RoleBadge role={member.role} />
-              <button
-                type="button"
-                className="text-xs font-medium text-[hsl(var(--muted-foreground))] hover:text-red-600 hover:underline disabled:opacity-50"
-                disabled={roleMutation.isPending}
-                title="Back to Admin: keeps full event access but loses shareholder editing and team management"
-                onClick={() => roleMutation.mutate({ id: member.id, role: "ADMIN" })}
-              >
-                Change to Admin
-              </button>
-            </div>
+          {!isRevoked && canChangeRoleOf(member) ? (
+            <Select value={member.role} onValueChange={(v) => changeRole(member, v as TeamMemberRole)} disabled={roleMutation.isPending}>
+              <SelectTrigger className="h-8 w-[160px] text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="SUB_ADMIN">Sub Admin</SelectItem>
+                <SelectItem value="ADMIN">Admin</SelectItem>
+                <SelectItem value="EVENT_MANAGER">Event Manager</SelectItem>
+                <SelectItem value="VIEWER">Viewer</SelectItem>
+              </SelectContent>
+            </Select>
           ) : (
             <RoleBadge role={member.role} />
           )}
