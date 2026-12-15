@@ -22,6 +22,7 @@ import { useClientEventDetail } from "@/api/client-events";
 import { useGetMe } from "@/api/auth/hooks";
 import { resolveRole } from "@/lib/utils";
 import { useSetEventSelfieCheck, livenessError, type SwitchKind } from "@/api/client-liveness";
+import { isOwnerLevel } from "@/lib/permissions";
 
 function when(iso?: string | null) {
   if (!iso) return "";
@@ -50,7 +51,7 @@ export function EventLivenessCard({ eventId, currentStatus, kind = "LIVENESS" }:
   const { data: event } = useClientEventDetail(eventId);
   const { data: me } = useGetMe();
   const role = resolveRole(me?.data);
-  const canEdit = role === "client_admin" || role === "admin";
+  const canEdit = isOwnerLevel(role) || role === "admin";
   const closed = ["ENDED", "CANCELLED"].includes((currentStatus ?? (event as any)?.status ?? "").toUpperCase());
   const setCheck = useSetEventSelfieCheck(kind);
   const c = COPY[kind];

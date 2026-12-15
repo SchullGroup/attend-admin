@@ -14,6 +14,7 @@
  *   GET  /api/v1/client/organisation/team/permissions
  *   POST /api/v1/client/organisation/team/{id}/reactivate
  *   DELETE /api/v1/client/organisation/team/{id}/revoke
+ *   PATCH  /api/v1/client/organisation/team/{id}/role   (2026-12-15, Client Admin only)
  */
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -77,7 +78,8 @@ export interface UpdateBrandingColorRequest {
   primaryColor: string; // hex #RRGGBB
 }
 
-export type TeamMemberRole = "ADMIN" | "EVENT_MANAGER" | "VIEWER" | "JUDGE";
+/** SUB_ADMIN (2026-12-15): Client-Admin-level powers, appointed by the Client Admin. */
+export type TeamMemberRole = "SUB_ADMIN" | "ADMIN" | "EVENT_MANAGER" | "VIEWER" | "JUDGE";
 export type TeamMemberStatus = "ACTIVE" | "INVITED" | "REVOKED";
 
 export interface TeamMember {
@@ -87,9 +89,15 @@ export interface TeamMember {
   fullName:   string;
   email:      string;
   role:       TeamMemberRole;
+  /** "Sub Admin", "Event Manager"… (2026-12-15) */
+  roleLabel?: string;
   status:     TeamMemberStatus;
   invitedAt?: string;
   joinedAt?:  string;
+  /** For the signed-in user (2026-12-15): may they revoke / reactivate this member? */
+  canRevoke?:     boolean;
+  /** For the signed-in user (2026-12-15): may they change this member's role? Client Admin only. */
+  canChangeRole?: boolean;
 }
 
 export interface TeamMembersResponse {
@@ -370,6 +378,22 @@ export function useReactivateTeamMember() {
       popup.success("Member Reactivated", "The team member's access has been restored.", 2500);
     },
     onError: (error: any) => parseAndToastApiError(error, "Reactivation failed."),
+  });
+}
+
+/** Change a team member's role (2026-12-15). Client Admin only; used to appoint / remove Sub Admins. */
+export function useChangeTeamMemberRole() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, role }: { id: string; role: TeamMemberRole }) => {
+      const res = await apiClient.patch(`/api/v1/client/organisation/team/${id}/role`, { role });
+      return (res.data?.data ?? res.data) as TeamMember;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: clientOrgKeys.all });
+      popup.success("Role Updated", "Their new access applies straight away. They've been emailed.", 2500);
+    },
+    onError: (error: any) => parseAndToastApiError(error, "Couldn't change the role."),
   });
 }
 

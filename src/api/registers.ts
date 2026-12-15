@@ -709,7 +709,7 @@ export interface ShareholderUpdatePayload {
   chn?:      string;
   email?:    string;
   phone?:    string;
-  units?:    number;
+  // No `units`: share units are never edited by hand. They change only through a register upload (2026-12-15).
   accountNo?: string;
   address?:  string;
   status?:   "ACTIVE" | "INACTIVE";

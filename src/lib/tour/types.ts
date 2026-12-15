@@ -10,6 +10,7 @@
 export type TourRole =
   | "super_admin"
   | "client_admin"
+  | "sub_admin"
   | "admin"
   | "event_manager"
   | "kyc_officer"

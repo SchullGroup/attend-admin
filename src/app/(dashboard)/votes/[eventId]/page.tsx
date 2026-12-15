@@ -34,6 +34,7 @@ import { popup } from "@/lib/popup-store";
 // eslint-disable-next-line import/order
 import { ProxiesSection } from "./ProxiesSection";
 import { voteOutcome, VOTE_OUTCOME_CLASS } from "@/lib/vote-outcome";
+import { isOwnerLevel } from "@/lib/permissions";
 
 function resolutionStatusStyle(status: string) {
   const s = status?.toUpperCase();
@@ -817,7 +818,7 @@ export default function VoteDetailPage({ params }: { params: Promise<{ eventId: 
   const isViewer = resolveRole(userResponse?.data) === "viewer";
   // Only the org owner and team-Admin may mark proxies attended (backend-enforced too)
   const roleForProxies = resolveRole(userResponse?.data);
-  const canMarkProxies = roleForProxies === "client_admin" || roleForProxies === "admin";
+  const canMarkProxies = isOwnerLevel(roleForProxies) || roleForProxies === "admin";
 
   async function handleExport() {
     setExporting(true);

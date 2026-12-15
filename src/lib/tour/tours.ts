@@ -20,7 +20,7 @@ import type { Tour } from "./types";
 
 export const WELCOME_TOUR_ID = "welcome";
 
-const CLIENT_ROLES = ["client_admin", "admin", "event_manager", "viewer", "kyc_officer"] as const;
+const CLIENT_ROLES = ["client_admin", "sub_admin", "admin", "event_manager", "viewer", "kyc_officer"] as const;
 
 // Judges see a different product: Dashboard, Challenges, Applications, Judging,
 // Notifications, Settings. No Events, Registers, Documents, Analytics, and no
@@ -83,7 +83,7 @@ export const TOURS: Tour[] = [
         body: "The create flow asks for the event type first, because that decides what it asks you next. Pick the register that is hosting it, and it inherits that company's branding automatically.",
         target: "nav:/events/create",
         placement: "right",
-        roles: ["client_admin", "admin", "event_manager"],
+        roles: ["client_admin", "sub_admin", "admin", "event_manager"],
       },
       {
         id: "welcome-live",
@@ -91,7 +91,7 @@ export const TOURS: Tour[] = [
         body: "The Live Control Room is the one you sit in while an event is running — attendance, questions, polls and resolutions, all on one screen so you are not switching tabs in front of an audience.",
         target: "nav:/events/live",
         placement: "right",
-        roles: ["client_admin", "admin", "event_manager"],
+        roles: ["client_admin", "sub_admin", "admin", "event_manager"],
       },
       {
         id: "welcome-challenges",
@@ -251,7 +251,7 @@ export const TOURS: Tour[] = [
         route: "/hackathons/:challengeId?tab=Overview",
         target: "challenge-tab:Settings",
         placement: "bottom",
-        roles: ["client_admin", "admin", "event_manager"],
+        roles: ["client_admin", "sub_admin", "admin", "event_manager"],
       },
 
       // ── Stage 2: open ───────────────────────────────────────────────────
@@ -262,7 +262,7 @@ export const TOURS: Tour[] = [
         route: "/hackathons/:challengeId?tab=Overview",
         target: "challenge-open-toggle",
         placement: "left",
-        roles: ["client_admin", "admin", "event_manager"],
+        roles: ["client_admin", "sub_admin", "admin", "event_manager"],
       },
 
       // ── Stage 3 onward ──────────────────────────────────────────────────
@@ -315,7 +315,7 @@ export const TOURS: Tour[] = [
         route: "/hackathons/:challengeId?tab=Overview",
         target: "challenge-end",
         placement: "top",
-        roles: ["client_admin", "admin", "event_manager"],
+        roles: ["client_admin", "sub_admin", "admin", "event_manager"],
       },
       {
         id: "ch-winners",
@@ -357,13 +357,13 @@ export const TOURS: Tour[] = [
         body: "Pick the event type first: it decides every question after it. You need a register selected, since the register is the company hosting the event and supplies its branding.",
         target: "nav:/events/create",
         placement: "right",
-        roles: ["client_admin", "admin", "event_manager"],
+        roles: ["client_admin", "sub_admin", "admin", "event_manager"],
       },
       {
         id: "ev-draft",
         title: "Your work is kept",
         body: "The create form saves as you type. Reload, navigate away, come back tomorrow — it offers to restore what you had. Nothing is submitted until you finish, so a draft costs nothing.",
-        roles: ["client_admin", "admin", "event_manager"],
+        roles: ["client_admin", "sub_admin", "admin", "event_manager"],
       },
       {
         id: "ev-detail",
@@ -395,7 +395,7 @@ export const TOURS: Tour[] = [
         body: "Attendance, questions, polls and resolutions on one screen, with the Zoom session embedded. This is the screen you sit in for the whole meeting — it is built so you never have to leave it while people are watching.",
         target: "nav:/events/live",
         placement: "right",
-        roles: ["client_admin", "admin", "event_manager"],
+        roles: ["client_admin", "sub_admin", "admin", "event_manager"],
       },
       {
         id: "ev-qr",
@@ -403,7 +403,7 @@ export const TOURS: Tour[] = [
         body: "For a physical or hybrid event, scan attendees in from a phone at the door. It runs on the same login — open it on the device you are holding.",
         target: "nav:/events/qr-checkin",
         placement: "right",
-        roles: ["client_admin", "admin", "event_manager", "kyc_officer"],
+        roles: ["client_admin", "sub_admin", "admin", "event_manager", "kyc_officer"],
       },
       {
         id: "ev-votes",
@@ -412,7 +412,7 @@ export const TOURS: Tour[] = [
         route: "/votes",
         target: "nav:/votes",
         placement: "right",
-        roles: ["client_admin", "admin", "event_manager", "viewer"],
+        roles: ["client_admin", "sub_admin", "admin", "event_manager", "viewer"],
       },
 
       // ── Inside one vote record ──────────────────────────────────────────
@@ -424,7 +424,7 @@ export const TOURS: Tour[] = [
         title: "Inside one AGM",
         body: "Three numbers, a list of resolutions and a proxy register. That is the whole screen — and between them they decide whether each resolution passes.",
         route: "/votes/:voteEventId",
-        roles: ["client_admin", "admin", "event_manager", "viewer"],
+        roles: ["client_admin", "sub_admin", "admin", "event_manager", "viewer"],
       },
       {
         id: "vt-summary",
@@ -433,7 +433,7 @@ export const TOURS: Tour[] = [
         route: "/votes/:voteEventId",
         target: "vote-summary",
         placement: "bottom",
-        roles: ["client_admin", "admin", "event_manager", "viewer"],
+        roles: ["client_admin", "sub_admin", "admin", "event_manager", "viewer"],
       },
       {
         id: "vt-quorum",
@@ -442,7 +442,7 @@ export const TOURS: Tour[] = [
         route: "/votes/:voteEventId",
         target: "vote-quorum",
         placement: "bottom",
-        roles: ["client_admin", "admin", "event_manager"],
+        roles: ["client_admin", "sub_admin", "admin", "event_manager"],
       },
       {
         id: "vt-resolutions",
@@ -451,14 +451,14 @@ export const TOURS: Tour[] = [
         route: "/votes/:voteEventId",
         target: "vote-resolutions",
         placement: "top",
-        roles: ["client_admin", "admin", "event_manager", "viewer"],
+        roles: ["client_admin", "sub_admin", "admin", "event_manager", "viewer"],
       },
       {
         id: "vt-failed",
         title: "\"Failed\" before anyone has voted is normal",
         body: "A resolution with no votes shows 0% for, so it reads as failed. That is arithmetic on an empty set, not a result — it settles once voting opens and people take part.",
         route: "/votes/:voteEventId",
-        roles: ["client_admin", "admin", "event_manager", "viewer"],
+        roles: ["client_admin", "sub_admin", "admin", "event_manager", "viewer"],
       },
       {
         id: "vt-proxies",
@@ -467,7 +467,7 @@ export const TOURS: Tour[] = [
         route: "/votes/:voteEventId",
         target: "vote-proxies",
         placement: "top",
-        roles: ["client_admin", "admin", "event_manager", "viewer"],
+        roles: ["client_admin", "sub_admin", "admin", "event_manager", "viewer"],
       },
       {
         id: "vt-export",
@@ -476,7 +476,7 @@ export const TOURS: Tour[] = [
         route: "/votes/:voteEventId",
         target: "vote-export",
         placement: "bottom",
-        roles: ["client_admin", "admin", "event_manager", "viewer"],
+        roles: ["client_admin", "sub_admin", "admin", "event_manager", "viewer"],
       },
     ],
   },
@@ -510,7 +510,7 @@ export const TOURS: Tour[] = [
         body: "Enrol Register takes the company details and its representative. Once approved it can host events and receive shareholders.",
         target: "nav:/registers/enrol",
         placement: "right",
-        roles: ["super_admin", "client_admin", "admin"],
+        roles: ["super_admin", "client_admin", "sub_admin", "admin"],
       },
       {
         id: "rg-shareholders",
@@ -546,7 +546,7 @@ export const TOURS: Tour[] = [
     id: "certificates",
     label: "Certificates",
     description: "Designing the artwork and issuing it to teams.",
-    roles: ["client_admin", "admin", "event_manager", "viewer"],
+    roles: ["client_admin", "sub_admin", "admin", "event_manager", "viewer"],
     requires: ["challengeId"],
     steps: [
       {
@@ -593,14 +593,14 @@ export const TOURS: Tour[] = [
         route: "/hackathons/:challengeId?tab=Certificates",
         target: "cert-issue",
         placement: "top",
-        roles: ["client_admin", "admin", "event_manager"],
+        roles: ["client_admin", "sub_admin", "admin", "event_manager"],
       },
       {
         id: "cert-reissue",
         title: "If you change the artwork afterwards",
         body: "Re-issuing regenerates with the current design. Certificates already sent keep the artwork they were made with, so fix the design first and re-issue once rather than several times.",
         route: "/hackathons/:challengeId?tab=Certificates",
-        roles: ["client_admin", "admin", "event_manager"],
+        roles: ["client_admin", "sub_admin", "admin", "event_manager"],
       },
     ],
   },

@@ -17,7 +17,7 @@ import { ApiResponse } from "@/types/api";
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 /** KYC (2026-12-04): liveness switch, waived registrations, desk verifications, resets, failed selfies. */
-export type AuditCategory = "AUTH" | "EVENTS" | "DOCUMENTS" | "TEAM" | "APPLICATIONS" | "KYC";
+export type AuditCategory = "AUTH" | "EVENTS" | "DOCUMENTS" | "TEAM" | "APPLICATIONS" | "KYC" | "REGISTERS";
 export type AuditSeverity = "INFO" | "WARNING" | "CRITICAL";
 
 export interface AuditLogEntry {

@@ -39,6 +39,7 @@ import { EventPressKitTab }              from "./components/EventPressKitTab";
 import { EventLaunchMediaTab }           from "./components/EventLaunchMediaTab";
 import type { LocalAgendaItem, EventShim } from "./components/types";
 import { CachedImage } from "@/components/custom/cached-image";
+import { isOwnerLevel } from "@/lib/permissions";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -249,7 +250,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
   // Only the organisation's actual owner may open/close resolution voting —
   // team roles (Admin, Event Manager, Viewer, Judge) can view resolutions
   // but shouldn't control the live vote.
-  const isClientAdmin = (currentUser?.role ?? "").toLowerCase().replace(/[-\s]/g, "_") === "client_admin";
+  const isClientAdmin = isOwnerLevel(currentUser?.role);
 
   // Event Manager doesn't get the Innovation Challenges section in the
   // sidebar, so keep the "View Applications" shortcut (which drops them
@@ -333,7 +334,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
                   Liveness off
                 </span>
               )}
-              {(apiEvent as any)?.ninSelfieRequired === false && (
+              {!isAGM && (apiEvent as any)?.ninSelfieRequired === false && (
                 <span
                   className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider rounded-full px-2 py-0.5 bg-amber-100 text-amber-700"
                   title="The NIN selfie check is off for this event: participants register with a verified NIN alone. Change it in Settings."
@@ -389,7 +390,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
 
       {/* ── Tab panels ── */}
       {tab === "Overview"           && <EventOverviewTab    event={event} fill={fill} eventDocs={eventDocs} agendaItems={agendaItems} isAGM={isAGM} onNavigate={setTab} stakeholderName={apiEvent.stakeholderName || undefined} organiserLogoUrl={(apiEvent as any).branding?.logoUrl ?? undefined} organiserRegisterId={(apiEvent as any).registerId ?? undefined} registrarId={(apiEvent as any).registrarId ?? undefined} attendeesCount={attendeesCount} isSuperAdmin={isSuperAdmin} />}
-      {tab === "Attendees"          && <EventAttendeesTab   participants={participants} suspendUser={suspendUser} eventId={id} isAGM={isAGM} isNinEvent={(apiEvent as any)?.ninSelfieRequired != null} />}
+      {tab === "Attendees"          && <EventAttendeesTab   participants={participants} suspendUser={suspendUser} eventId={id} isAGM={isAGM} isNinEvent={!isAGM && (apiEvent as any)?.ninSelfieRequired != null} />}
       {tab === "Applications" && isHACKATHON && isSuperAdmin && <EventChallengeApplicationsTab challengeId={id} />}
       {tab === "Judging"      && isHACKATHON && isSuperAdmin && <EventChallengeJudgesTab       challengeId={id} />}
       {tab === "Registrar" && isSuperAdmin && (

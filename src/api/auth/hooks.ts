@@ -62,6 +62,10 @@ export const useGetMe = (enabled = !!Cookies.get("accessToken")) => {
     // refresh makes a token available without remounting the component.
     enabled,
     retry: false,
+    // Roles can change while someone is signed in (Sub Admin appointed / removed, 2026-12-15).
+    // Re-check when they come back to the tab so menus and buttons follow the new role.
+    refetchOnWindowFocus: true,
+    staleTime: 30 * 1000,
   });
 };
 
