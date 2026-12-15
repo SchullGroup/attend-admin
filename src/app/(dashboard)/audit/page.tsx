@@ -32,6 +32,7 @@ const CATEGORY_CONFIG: Record<AuditCategory, { label: string; bg: string; text: 
   TEAM:         { label: "Team",         bg: "rgba(79,70,229,0.08)",  text: "#4338ca" },
   APPLICATIONS: { label: "Applications", bg: "rgba(124,58,237,0.08)", text: "#6d28d9" },
   KYC:          { label: "KYC",          bg: "rgba(8,145,178,0.08)",  text: "#0e7490" },
+  REGISTERS:    { label: "Registers",    bg: "rgba(190,24,93,0.08)",  text: "#be185d" },
 };
 
 const SEVERITY_CONFIG: Record<AuditSeverity, { label: string; bg: string; text: string; dot: string; icon: React.ElementType }> = {
@@ -51,6 +52,7 @@ const CATEGORY_OPTIONS = [
   { value: "TEAM",         label: "Team"            },
   { value: "APPLICATIONS", label: "Applications"    },
   { value: "KYC",          label: "KYC & liveness"  },
+  { value: "REGISTERS",    label: "Registers & shareholders" },
 ];
 
 const SEVERITY_OPTIONS = [
