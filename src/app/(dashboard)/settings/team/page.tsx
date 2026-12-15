@@ -6,6 +6,7 @@ import {
   useInviteTeamMember,
   useRevokeTeamMember,
   useReactivateTeamMember,
+  useChangeTeamMemberRole,
   type TeamMember,
   type TeamMemberRole,
 } from "@/api/client-organisation";
@@ -22,11 +23,13 @@ import {
 } from "@/components/ui/select";
 import { UserPlus, Users2, RotateCcw, ShieldOff } from "lucide-react";
 import { formatDate, resolveRole } from "@/lib/utils";
+import { isOwnerLevel, canManageSubAdmins, canManageMember } from "@/lib/permissions";
 import { useGetMe } from "@/api/auth/hooks";
 
 // ─── Style maps ──────────────────────────────────────────────────────────────
 
 const ROLE_STYLE: Record<string, { bg: string; color: string; label: string }> = {
+  SUB_ADMIN:     { bg: "#dcfce7", color: "#15803d", label: "Sub Admin" },
   ADMIN:         { bg: "#f3f4f6", color: "#374151", label: "Admin" },
   EVENT_MANAGER: { bg: "#dbeafe", color: "#1d4ed8", label: "Event Manager" },
   VIEWER:        { bg: "#f3f4f6", color: "#6b7280", label: "Viewer" },
@@ -82,12 +85,17 @@ export default function TeamPage() {
   const inviteMutation     = useInviteTeamMember();
   const revokeMutation     = useRevokeTeamMember();
   const reactivateMutation = useReactivateTeamMember();
+  const roleMutation       = useChangeTeamMemberRole();
 
-  // Only the organisation's actual Client Admin (owner) may revoke another
-  // team member's access — every other role (Admin, Event Manager, Viewer,
-  // Judge) can view the team list but shouldn't see the revoke control.
+  // Client Admin and Sub Admins manage the team. Sub Admins can invite and
+  // revoke anyone except the Client Admin and other Sub Admins; only the
+  // Client Admin appoints or removes Sub Admins. Everyone else views the list.
   const { data: userResponse } = useGetMe();
-  const isClientAdmin = resolveRole(userResponse?.data) === "client_admin";
+  const myRole        = resolveRole(userResponse?.data);
+  const myEmail       = String((userResponse?.data as any)?.email ?? "").toLowerCase();
+  const isClientAdmin = isOwnerLevel(myRole);      // can invite / manage (name kept for the JSX below)
+  const canAppointSub = canManageSubAdmins(myRole);
+  const canManage     = (m: TeamMember) => canManageMember(myRole, m.role, !!myEmail && m.email?.toLowerCase() === myEmail);
 
   const [inviteOpen,    setInviteOpen]    = useState(false);
   const [firstName,     setFirstName]     = useState("");
@@ -133,7 +141,37 @@ export default function TeamPage() {
           </div>
         </td>
         <td className="px-5 py-3 text-sm text-[hsl(var(--muted-foreground))] max-w-[240px] truncate" title={member.email}>{member.email}</td>
-        <td className="px-5 py-3"><RoleBadge role={member.role} /></td>
+        <td className="px-5 py-3">
+          {canAppointSub && !isRevoked && member.role !== "SUB_ADMIN" && member.role !== "JUDGE" ? (
+            <div className="flex items-center gap-2">
+              <RoleBadge role={member.role} />
+              <button
+                type="button"
+                className="text-xs font-medium text-green-700 hover:underline disabled:opacity-50"
+                disabled={roleMutation.isPending}
+                title="Give this person the same access as you, except managing Sub Admins"
+                onClick={() => roleMutation.mutate({ id: member.id, role: "SUB_ADMIN" })}
+              >
+                Make Sub Admin
+              </button>
+            </div>
+          ) : canAppointSub && !isRevoked && member.role === "SUB_ADMIN" ? (
+            <div className="flex items-center gap-2">
+              <RoleBadge role={member.role} />
+              <button
+                type="button"
+                className="text-xs font-medium text-[hsl(var(--muted-foreground))] hover:text-red-600 hover:underline disabled:opacity-50"
+                disabled={roleMutation.isPending}
+                title="Back to Admin: keeps full event access but loses shareholder editing and team management"
+                onClick={() => roleMutation.mutate({ id: member.id, role: "ADMIN" })}
+              >
+                Change to Admin
+              </button>
+            </div>
+          ) : (
+            <RoleBadge role={member.role} />
+          )}
+        </td>
         {!isRevoked && <td className="px-5 py-3"><StatusBadge status={member.status} /></td>}
         {!isRevoked && (
           <td className="px-5 py-3 text-sm text-[hsl(var(--muted-foreground))] whitespace-nowrap">
@@ -146,7 +184,7 @@ export default function TeamPage() {
         )}
         <td className={`px-5 py-3 text-right${isRevoked ? " col-span-2" : ""}`}>
           {isRevoked ? (
-            isClientAdmin && (
+            canManage(member) && (
               <Button
                 size="sm" variant="outline"
                 className="gap-1.5 text-green-700 border-green-300 hover:bg-green-50"
@@ -157,7 +195,7 @@ export default function TeamPage() {
                 {reactivateMutation.isPending ? "Restoring…" : "Reactivate"}
               </Button>
             )
-          ) : !isClientAdmin ? null : confirmId === member.id ? (
+          ) : !canManage(member) ? null : confirmId === member.id ? (
             <div className="flex items-center justify-end gap-2">
               <span className="text-xs text-[hsl(var(--muted-foreground))]">Remove access?</span>
               <Button
@@ -227,7 +265,8 @@ export default function TeamPage() {
                 <Select value={inviteRole} onValueChange={(v) => setInviteRole(v as TeamMemberRole)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="ADMIN">Admin — Full access</SelectItem>
+                    {canAppointSub && <SelectItem value="SUB_ADMIN">Sub Admin — Same access as the Client Admin, including shareholder data and team</SelectItem>}
+                    <SelectItem value="ADMIN">Admin — Full event access</SelectItem>
                     <SelectItem value="EVENT_MANAGER">Event Manager — Create &amp; manage events</SelectItem>
                     <SelectItem value="VIEWER">Viewer — Read-only access</SelectItem>
                     <SelectItem value="JUDGE">Judge — Score innovation challenges</SelectItem>

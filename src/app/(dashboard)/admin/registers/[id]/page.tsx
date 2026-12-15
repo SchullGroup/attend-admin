@@ -41,6 +41,7 @@ import { useGetMe } from "@/api/auth/hooks";
 import { getEventModule, MODULE_COLORS } from "@/lib/event-module";
 import { formatDateRange, resolveRole } from "@/lib/utils";
 import { CachedImage } from "@/components/custom/cached-image";
+import { isOwnerLevel } from "@/lib/permissions";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -213,9 +214,9 @@ export default function RegisterDetailPage() {
   const canLiveControl = role !== "viewer";
   const canCreate      = role !== "viewer";
   // Branding PATCH accepts CLIENT_ADMIN / ADMIN (matches the endpoint's role gate).
-  const canEditBranding = role === "client_admin" || role === "admin";
+  const canEditBranding = isOwnerLevel(role) || role === "admin";
   // Register metadata PATCH is intentionally restricted to CLIENT_ADMIN.
-  const canEditDetails  = role === "client_admin";
+  const canEditDetails  = isOwnerLevel(role);
 
   const {
     data:      register,

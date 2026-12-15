@@ -36,6 +36,7 @@ import { Loader } from "@/components/ui/Loader";
 import { useGetMe } from "@/api/auth/hooks";
 import { resolveRole } from "@/lib/utils";
 import { CachedImage } from "@/components/custom/cached-image";
+import { isOwnerLevel } from "@/lib/permissions";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -90,7 +91,7 @@ export default function RegistersPage() {
   // the same read/manage view otherwise, but this destructive action stays
   // owner-only.
   const { data: userResponse } = useGetMe();
-  const isClientAdmin = resolveRole(userResponse?.data) === "client_admin";
+  const isClientAdmin = isOwnerLevel(resolveRole(userResponse?.data));
 
   // Load the complete paginated directory once, then filter locally. This keeps
   // every tab accurate even when the backend caps page size or ignores a status

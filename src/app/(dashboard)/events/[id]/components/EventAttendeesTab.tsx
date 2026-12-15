@@ -139,7 +139,8 @@ export function EventAttendeesTab({ participants: firstPage, eventId, isAGM = fa
   // Liveness column (2026-12-04): AGM/EGM attendees carry `liveness` (SELFIE | STAFF | WAIVED | null).
   const showLiveness = isAGM || participants.some((p: any) => p && Object.prototype.hasOwnProperty.call(p, "liveness"));
   // NIN selfie column (2026-12-07): Innovation / Launch events; `ninSelfie` = SELFIE | SUPPORT | WAIVED | null.
-  const showNinSelfie = isNinEvent || participants.some((p: any) => p && Object.prototype.hasOwnProperty.call(p, "ninSelfie"));
+  // Never on AGMs: shareholders use the BVN liveness check, not NIN (the backend still sends ninSelfie: null on them).
+  const showNinSelfie = !isAGM && (isNinEvent || participants.some((p: any) => p && Object.prototype.hasOwnProperty.call(p, "ninSelfie")));
   const totalShareUnits: number | undefined = showShares ? res?.totalShareUnits : undefined;
   const from = total === 0 ? 0 : page * PAGE_SIZE + 1;
   const to = Math.min(total, page * PAGE_SIZE + participants.length);

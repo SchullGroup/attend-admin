@@ -10,6 +10,7 @@ export const ATTEND_ADMIN_ROLES = new Set([
   "super_admin",
   "superadmin",
   "client_admin",
+  "sub_admin",
   "admin",
   "event_manager",
   "kyc_officer",

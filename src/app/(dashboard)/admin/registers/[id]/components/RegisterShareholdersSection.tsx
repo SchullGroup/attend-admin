@@ -27,6 +27,7 @@ import { popup } from "@/lib/popup-store";
 import { useGetMe } from "@/api/auth/hooks";
 import { useUrlPageState, useUrlSearchState } from "@/lib/use-url-state";
 import Papa from "papaparse";
+import { isOwnerLevel } from "@/lib/permissions";
 
 // ── CSV row type ──────────────────────────────────────────────────────────────
 
@@ -146,11 +147,11 @@ export function RegisterShareholdersSection({ registerId }: { registerId: string
   const remove  = useDeleteShareholder();
   const bulkRemove = useBulkDeleteShareholders();
 
-  // Only the organisation's owner (client_admin) may add/upload/edit/delete
+  // Only the Client Admin and Sub Admins may add/upload/edit/delete
   // shareholders — every other team role (Admin, Event Manager, Viewer,
   // Judge) gets read-only access to this list.
   const { data: userResponse } = useGetMe();
-  const isClientAdmin = resolveRole(userResponse?.data) === "client_admin";
+  const isClientAdmin = isOwnerLevel(resolveRole(userResponse?.data));
 
   const shareholders: Shareholder[] = data?.shareholders ?? [];
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());

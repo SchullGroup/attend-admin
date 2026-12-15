@@ -49,9 +49,9 @@ type PermAction =
   | "enrol_register";    // Enrol Register link (client-side /registers/enrol)
 
 const PERMITTED_ROLES: Record<PermAction, ReadonlySet<string>> = {
-  create_event:      new Set(["client_admin", "event_manager"]),
-  live_control_room: new Set(["client_admin", "event_manager"]),
-  enrol_register:    new Set(["client_admin"]),
+  create_event:      new Set(["client_admin", "sub_admin", "event_manager"]),
+  live_control_room: new Set(["client_admin", "sub_admin", "event_manager"]),
+  enrol_register:    new Set(["client_admin", "sub_admin"]),
 };
 
 /**
@@ -65,7 +65,7 @@ const PERMITTED_ROLES: Record<PermAction, ReadonlySet<string>> = {
 function hasAccess(normalizedRole: string, action: PermAction): boolean {
   const allowed = PERMITTED_ROLES[action];
   // If the role is in the explicit map, honour it; otherwise grant full client access.
-  const knownClientRoles = new Set(["client_admin", "event_manager", "viewer"]);
+  const knownClientRoles = new Set(["client_admin", "sub_admin", "event_manager", "viewer"]);
   if (!knownClientRoles.has(normalizedRole)) return allowed.has("client_admin");
   return allowed.has(normalizedRole);
 }
@@ -215,6 +215,7 @@ const ROLE_LABELS: Record<string, string> = {
   judge:         "Judge",
   viewer:        "Viewer",
   client_admin:  "Client Admin",
+  sub_admin:     "Sub Admin",
 };
 
 // ─── Component ───────────────────────────────────────────────────────────────

@@ -443,7 +443,7 @@ export function EventSettingsTab({
       {/* ── Liveness (selfie) switch — AGM/EGM only; renders nothing otherwise ── */}
       <EventLivenessCard eventId={eventId} currentStatus={currentStatus} kind="LIVENESS" />
       {/* ── NIN selfie switch — Innovation / Launch events that use NIN; renders nothing otherwise ── */}
-      <EventLivenessCard eventId={eventId} currentStatus={currentStatus} kind="NIN_SELFIE" />
+      {(isProductLaunch || isChallenge) && <EventLivenessCard eventId={eventId} currentStatus={currentStatus} kind="NIN_SELFIE" />}
 
       {/* ── Zoom Meeting ── */}
       <Card className="attend-card p-5">
