@@ -95,10 +95,14 @@ const VOTED_FILTERS = [
 const SHORT_CHOICE: Record<string, { label: string; cls: string }> = {
   FOR:     { label: "For",     cls: "bg-green-100 text-green-800" },
   AGAINST: { label: "Against", cls: "bg-red-100 text-red-700" },
-  ABSTAIN: { label: "Abstain", cls: "bg-slate-200 text-slate-700" },
+  ABSTAIN: { label: "Abstain", cls: "bg-slate-200 text-slate-600" },
 };
 
-/** "Who has voted": one chip per resolution for the holding behind this proxy (12-18). */
+/**
+ * "Who has voted", compactly: a status line and one small numbered square per
+ * resolution, coloured by the vote (green For, red Against, grey Abstain, outline = no vote).
+ * Hover a square for the resolution and who cast it.
+ */
 function VotesCell({ votes }: { votes?: ProxyRowVote[] }) {
   if (!votes) return <span className="text-xs text-[hsl(var(--muted-foreground))]">—</span>;
   if (votes.length === 0) return <span className="text-xs text-[hsl(var(--muted-foreground))]">No resolutions</span>;
@@ -106,22 +110,22 @@ function VotesCell({ votes }: { votes?: ProxyRowVote[] }) {
   const done = sorted.filter((v) => v.choice).length;
   const head = done === sorted.length
     ? { t: "Voted", c: "text-green-700" }
-    : done > 0 ? { t: `Voted on ${done} of ${sorted.length}`, c: "text-amber-700" }
+    : done > 0 ? { t: `${done} of ${sorted.length} voted`, c: "text-amber-700" }
     : { t: "Not voted", c: "text-[hsl(var(--muted-foreground))]" };
   return (
     <div>
       <p className={`text-xs font-semibold ${head.c}`}>{head.t}</p>
-      <div className="mt-1 flex flex-wrap gap-1">
+      <div className="mt-1 flex flex-wrap gap-0.5 max-w-[220px]">
         {sorted.map((v) => {
           const c = v.choice ? SHORT_CHOICE[v.choice] : null;
-          const by = v.votedBy === "HOLDER" ? " (by the shareholder)" : v.votedBy === "PROXY" ? " (by the proxy)" : "";
+          const by = v.votedBy === "HOLDER" ? ", by the shareholder" : v.votedBy === "PROXY" ? ", by the proxy" : "";
           return (
             <span
               key={v.resolutionId}
               title={`Resolution ${v.order}: ${c ? c.label + by : "no vote yet"}`}
-              className={`rounded px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${c ? c.cls : "bg-[hsl(var(--muted))] text-[hsl(var(--muted-foreground))]"}`}
+              className={`h-5 min-w-[1.25rem] px-1 rounded text-[10px] font-semibold leading-5 text-center tabular-nums ${c ? c.cls : "border border-dashed border-[hsl(var(--border))] text-[hsl(var(--muted-foreground))]"} ${v.votedBy === "HOLDER" ? "ring-1 ring-offset-1 ring-[hsl(var(--foreground)/0.4)]" : ""}`}
             >
-              {v.order}: {c ? c.label : "—"}{v.votedBy === "HOLDER" ? " ·self" : ""}
+              {v.order}
             </span>
           );
         })}
@@ -182,6 +186,9 @@ export function ProxiesSection({
   function openNewForm()            { setFormEditing(null); setFormOpen(true); }
   const [importOpen, setImportOpen] = useState(false);
   const [allVotesOpen, setAllVotesOpen] = useState(false);
+  const candidatePolls = resolutions
+    .filter((r) => String(r.resolutionType ?? "").toUpperCase() === "CANDIDATE")
+    .map((r) => ({ order: r.order, title: r.title }));
   function openEditForm(p: EventProxy) { setFormEditing(p); setFormOpen(true); }
   function confirmRemoveForm(p: EventProxy) {
     popup.confirm(
@@ -485,7 +492,7 @@ export function ProxiesSection({
       {/* Per-proxy totals for in-room voting */}
       {/* Event-wide totals only when browsing; while searching / filtering, results come first. */}
       {!search && !voted && !source && tab === "ALL" && (
-        <ProxyHolderTotals eventId={eventId} serverTotals={holderTotals} canRecord={canEnterForms} />
+        <ProxyHolderTotals eventId={eventId} serverTotals={holderTotals} canRecord={canEnterForms} excludedPolls={candidatePolls} />
       )}
 
       {/* Table */}
@@ -505,7 +512,14 @@ export function ProxiesSection({
                 <th className="px-5 py-3 font-semibold">Proxy</th>
                 <th className="px-4 py-3 font-semibold">On behalf of</th>
                 <th className="px-4 py-3 font-semibold text-right whitespace-nowrap">Shares</th>
-                <th className="px-4 py-3 font-semibold whitespace-nowrap">Votes</th>
+                <th className="px-4 py-3 font-semibold whitespace-nowrap w-[200px]">
+                  <span className="inline-flex items-center gap-2">
+                    Votes
+                    <span className="inline-flex items-center gap-1 normal-case tracking-normal font-normal text-[10px]" title="One square per resolution. Green For, red Against, grey Abstain, dashed no vote yet. A ring means the shareholder voted themselves.">
+                      <span className="h-2.5 w-2.5 rounded-sm bg-green-100 border border-green-300" /><span className="h-2.5 w-2.5 rounded-sm bg-red-100 border border-red-300" /><span className="h-2.5 w-2.5 rounded-sm bg-slate-200 border border-slate-300" /><span className="h-2.5 w-2.5 rounded-sm border border-dashed border-[hsl(var(--muted-foreground))]" />
+                    </span>
+                  </span>
+                </th>
                 <th className="px-4 py-3 font-semibold">Status</th>
                 {(canMark || canEnterForms) && <th className="px-5 py-3 w-px" />}
               </tr>
@@ -556,7 +570,7 @@ export function ProxiesSection({
                     </span>
                     {(coveredByHolder || superseded) && <p className="text-xs mt-0.5">not counted</p>}
                   </td>
-                  <td className="px-4 py-3.5 align-top min-w-[180px]">
+                  <td className="px-4 py-3.5 align-top w-[200px]">
                     <VotesCell votes={p.votes} />
                   </td>
                   <td className="px-4 py-3.5 align-top min-w-[200px]">
@@ -656,6 +670,7 @@ export function ProxiesSection({
         open={allVotesOpen}
         onOpenChange={setAllVotesOpen}
         canEdit={canEnterForms}
+        excludedPolls={candidatePolls}
       />
       <ProxyFormDialog
         eventId={eventId}

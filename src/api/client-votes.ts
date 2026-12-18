@@ -374,6 +374,17 @@ export function useExportResolutions(eventId: string) {
  * headcount + share-weighted totals, using each shareholder's Units from the register.
  * Default is OFF per resolution. Returns 409 if voting on this resolution is currently OPEN.
  */
+/**
+ * Resolution changes (added, opened, closed, votes entered) also change what the
+ * Proxy Register shows: its per-row Votes column and the proxy-form votes window
+ * (which resolutions exist and which still take votes). Refresh those too, so
+ * nobody has to reload the page.
+ */
+function refreshProxyViews(queryClient: ReturnType<typeof useQueryClient>, eventId: string) {
+  queryClient.invalidateQueries({ queryKey: ["proxies", "list"] });
+  queryClient.invalidateQueries({ queryKey: ["proxies", "form-votes", eventId] });
+}
+
 export function useSetResolutionShareWeightedTallies() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -462,6 +473,7 @@ export function useRecordOfflineVotes() {
     },
     onSuccess: (_, { eventId }) => {
       queryClient.invalidateQueries({ queryKey: clientVoteKeys.results(eventId) });
+      refreshProxyViews(queryClient, eventId);
       popup.success("Offline Votes Recorded", "In-room vote counts have been saved.", 2500);
     },
     onError: (error: any) => parseAndToastApiError(error, "Failed to record offline votes."),
@@ -491,6 +503,7 @@ export function useOpenResolutionVoting() {
     },
     onSuccess: (_, { eventId }) => {
       queryClient.invalidateQueries({ queryKey: clientVoteKeys.results(eventId) });
+      refreshProxyViews(queryClient, eventId);
       queryClient.invalidateQueries({ queryKey: liveKeys.detail(eventId) });
       popup.success("Voting Opened", "Participants can now vote on this resolution.", 2500);
     },
@@ -516,6 +529,7 @@ export function useCloseResolutionVoting() {
     },
     onSuccess: (_, { eventId }) => {
       queryClient.invalidateQueries({ queryKey: clientVoteKeys.results(eventId) });
+      refreshProxyViews(queryClient, eventId);
       queryClient.invalidateQueries({ queryKey: liveKeys.detail(eventId) });
       popup.success("Voting Closed", "This resolution's voting period has ended.", 2500);
     },
@@ -549,6 +563,7 @@ export function useAddResolution() {
       queryClient.invalidateQueries({ queryKey: clientEventKeys.detail(eventId) });
       // Also refresh vote results if they're open
       queryClient.invalidateQueries({ queryKey: clientVoteKeys.results(eventId) });
+      refreshProxyViews(queryClient, eventId);
       popup.success("Resolution Added", "The resolution has been saved.", 2500);
     },
     onError: (error: any) => parseAndToastApiError(error, "Failed to add resolution."),

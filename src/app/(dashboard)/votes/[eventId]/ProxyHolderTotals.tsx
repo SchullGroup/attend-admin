@@ -52,7 +52,7 @@ function voteKey(t: ProxyHolderTotal) {
 }
 
 /** serverTotals: array = use it; null = backend sends it on page 0 only and we don't have it yet; undefined = old backend, add up client-side. */
-export function ProxyHolderTotals({ eventId, serverTotals, canRecord = false }: { eventId: string; serverTotals?: ProxyHolderTotal[] | null; canRecord?: boolean }) {
+export function ProxyHolderTotals({ eventId, serverTotals, canRecord = false, excludedPolls = [] }: { eventId: string; serverTotals?: ProxyHolderTotal[] | null; canRecord?: boolean; excludedPolls?: { order: number; title: string }[] }) {
   const [votesFor, setVotesFor] = useState<ProxyHolderTotal | null>(null);
   // Collapsed by default when there are many holders: a one-line summary, expand for the table.
   const [expanded, setExpanded] = useState<boolean | null>(null);
@@ -192,6 +192,7 @@ export function ProxyHolderTotals({ eventId, serverTotals, canRecord = false }: 
         open={!!votesFor}
         onOpenChange={(o) => { if (!o) setVotesFor(null); }}
         canEdit={canRecord}
+        excludedPolls={excludedPolls}
       />
     </div>
   );
