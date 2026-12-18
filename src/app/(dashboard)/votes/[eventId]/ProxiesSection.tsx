@@ -21,7 +21,7 @@ import { ProxyFormDialog } from "./ProxyFormDialog";
 import { ProxyHolderTotals } from "./ProxyHolderTotals";
 import {
   useEventProxies, useMarkProxyAttended, useUnmarkProxyAttended, useUploadProxyVotes,
-  useDeleteProxyForm, exportProxyRegister, proxyDisplayName,
+  useDeleteProxyForm, exportProxyRegister, proxyDisplayName, type ProxyRowVote,
   type EventProxy, type ProxyStatus, type ProxyVoteInput,
 } from "@/api/client-proxies";
 import type { ResolutionResult } from "@/api/client-votes";
@@ -83,6 +83,50 @@ const STATUS_STYLE: Record<string, string> = {
   LODGED:     "bg-blue-100 text-blue-700",
 };
 
+const VOTED_FILTERS = [
+  { key: "",    label: "All votes" },
+  { key: "NO",  label: "Not voted" },
+  { key: "YES", label: "Voted" },
+] as const;
+
+const SHORT_CHOICE: Record<string, { label: string; cls: string }> = {
+  FOR:     { label: "For",     cls: "bg-green-100 text-green-800" },
+  AGAINST: { label: "Against", cls: "bg-red-100 text-red-700" },
+  ABSTAIN: { label: "Abstain", cls: "bg-slate-200 text-slate-700" },
+};
+
+/** "Who has voted": one chip per resolution for the holding behind this proxy (12-18). */
+function VotesCell({ votes }: { votes?: ProxyRowVote[] }) {
+  if (!votes) return <span className="text-xs text-[hsl(var(--muted-foreground))]">—</span>;
+  if (votes.length === 0) return <span className="text-xs text-[hsl(var(--muted-foreground))]">No resolutions</span>;
+  const sorted = [...votes].sort((a, b) => a.order - b.order);
+  const done = sorted.filter((v) => v.choice).length;
+  const head = done === sorted.length
+    ? { t: "Voted", c: "text-green-700" }
+    : done > 0 ? { t: `Voted on ${done} of ${sorted.length}`, c: "text-amber-700" }
+    : { t: "Not voted", c: "text-[hsl(var(--muted-foreground))]" };
+  return (
+    <div>
+      <p className={`text-xs font-semibold ${head.c}`}>{head.t}</p>
+      <div className="mt-1 flex flex-wrap gap-1">
+        {sorted.map((v) => {
+          const c = v.choice ? SHORT_CHOICE[v.choice] : null;
+          const by = v.votedBy === "HOLDER" ? " (by the shareholder)" : v.votedBy === "PROXY" ? " (by the proxy)" : "";
+          return (
+            <span
+              key={v.resolutionId}
+              title={`Resolution ${v.order}: ${c ? c.label + by : "no vote yet"}`}
+              className={`rounded px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${c ? c.cls : "bg-[hsl(var(--muted))] text-[hsl(var(--muted-foreground))]"}`}
+            >
+              {v.order}: {c ? c.label : "—"}{v.votedBy === "HOLDER" ? " ·self" : ""}
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 const SOURCE_FILTERS = [
   { key: "",     label: "All sources" },
   { key: "APP",  label: "App" },
@@ -111,6 +155,7 @@ export function ProxiesSection({
   const [page, setPage] = useUrlPageState("ppage");
   const [searchInput, setSearchInput, search] = useUrlSearchState("pq", 400, { ppage: null });
   const [source] = useUrlState("psrc", "");
+  const [voted]  = useUrlState("pvoted", "");
   const size = 20;
 
   const { data, isLoading, isFetching } = useEventProxies(eventId, {
@@ -119,6 +164,7 @@ export function ProxiesSection({
     page,
     size,
     source,
+    voted,
   });
   const deleteForm = useDeleteProxyForm();
   const [formOpen, setFormOpen]     = useState(false);
@@ -382,6 +428,14 @@ export function ProxiesSection({
         >
           {SOURCE_FILTERS.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
         </NativeSelect>
+        <NativeSelect
+          value={voted}
+          onChange={(e) => writeParams({ pvoted: e.target.value || null, ppage: null })}
+          className="h-7 text-xs"
+          aria-label="Filter by vote"
+        >
+          {VOTED_FILTERS.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+        </NativeSelect>
       </div>
 
       {/* Per-proxy totals for in-room voting */}
@@ -404,7 +458,7 @@ export function ProxiesSection({
                 <th className="px-5 py-3 font-semibold">Proxy</th>
                 <th className="px-4 py-3 font-semibold">On behalf of</th>
                 <th className="px-4 py-3 font-semibold text-right whitespace-nowrap">Shares</th>
-                <th className="px-4 py-3 font-semibold whitespace-nowrap">Lodged</th>
+                <th className="px-4 py-3 font-semibold whitespace-nowrap">Votes</th>
                 <th className="px-4 py-3 font-semibold">Status</th>
                 {(canMark || canEnterForms) && <th className="px-5 py-3 w-px" />}
               </tr>
@@ -434,6 +488,9 @@ export function ProxiesSection({
                     {p.proxyEmail && <p className="text-xs text-[hsl(var(--muted-foreground))] truncate max-w-[260px]" title={p.proxyEmail}>{p.proxyEmail}</p>}
                     {p.proxyPhone && <p className="text-xs text-[hsl(var(--muted-foreground))]">{p.proxyPhone}</p>}
                     {isForm && p.formReference && <p className="text-xs text-[hsl(var(--muted-foreground))] font-mono">Form {p.formReference}</p>}
+                    <p className="text-xs text-[hsl(var(--muted-foreground))] mt-0.5">
+                      Lodged {fmtWhen(isForm ? (p.enteredAt ?? p.assignedAt) : p.assignedAt)}{isForm && p.enteredBy ? ` by ${p.enteredBy}` : ""}
+                    </p>
                     {p.proxyCode && <div className="mt-1"><CopyableCode code={p.proxyCode} /></div>}
                   </td>
                   <td className="px-4 py-3.5 align-top">
@@ -452,9 +509,8 @@ export function ProxiesSection({
                     </span>
                     {(coveredByHolder || superseded) && <p className="text-xs mt-0.5">not counted</p>}
                   </td>
-                  <td className="px-4 py-3.5 align-top text-sm text-[hsl(var(--muted-foreground))] whitespace-nowrap">
-                    {fmtWhen(isForm ? (p.enteredAt ?? p.assignedAt) : p.assignedAt)}
-                    {isForm && p.enteredBy && <p className="text-xs mt-0.5 truncate max-w-[160px]" title={p.enteredBy}>by {p.enteredBy}</p>}
+                  <td className="px-4 py-3.5 align-top min-w-[180px]">
+                    <VotesCell votes={p.votes} />
                   </td>
                   <td className="px-4 py-3.5 align-top min-w-[200px]">
                     <span

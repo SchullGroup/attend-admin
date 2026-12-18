@@ -339,7 +339,13 @@ export function useVoteResults(eventId: string) {
     },
     enabled: !!eventId,
     staleTime: 15_000,
-    refetchInterval: 15_000, // live refresh every 15 s during voting
+    // Live refresh every 15 s only while a resolution is open. On a big event each
+    // /results call takes seconds, so polling it all day (even with nothing open)
+    // loads the server that the check-in desk also depends on.
+    refetchInterval: (query) =>
+      (query.state.data as VoteResultsResponse | undefined)?.resolutions?.some((r) => r.status?.toUpperCase() === "OPEN")
+        ? 15_000
+        : false,
   });
 }
 

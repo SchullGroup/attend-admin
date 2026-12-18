@@ -21,7 +21,7 @@ import { popup } from "@/lib/popup-store";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import {
   useProxyFormVotes, useSaveProxyFormVotes, useSetProxyFormVote, useDeleteProxyFormVote,
-  FORM_VOTE_SKIP_LABEL, proxyDisplayName, acceptsFormVotes,
+  FORM_VOTE_SKIP_LABEL, proxyDisplayName, acceptsFormVotes, ALL_FORMS_KEY,
   type VoteChoice, type FormVoteCell, type FormVotesRow, type FormVotesResolution, type FormVotesTotals,
 } from "@/api/client-proxies";
 
@@ -90,7 +90,8 @@ export function ProxyFormVotesDialog({
   }, [resolutions, resId]);
 
   const res = resolutions.find((r) => r.id === resId);
-  const name = data?.proxyHolder ? proxyDisplayName({ proxyType: data.proxyHolder.type, proxyName: data.proxyHolder.name }) : holderName;
+  const allForms = holderKey === ALL_FORMS_KEY;
+  const name = allForms ? "the proxies" : data?.proxyHolder ? proxyDisplayName({ proxyType: data.proxyHolder.type, proxyName: data.proxyHolder.name }) : holderName;
   const isChair = (data?.proxyHolder?.type ?? holderType) === "CHAIRMAN";
   const totalPages = data ? Math.max(1, Math.ceil(data.totalElements / PAGE_SIZE)) : 1;
 
@@ -105,7 +106,7 @@ export function ProxyFormVotesDialog({
       <DialogContent className="sm:max-w-4xl max-h-[92vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl">
-            {isChair ? <Gavel className="h-5 w-5" /> : <UserRound className="h-5 w-5" />} Votes for {name}
+            {isChair ? <Gavel className="h-5 w-5" /> : <UserRound className="h-5 w-5" />} {allForms ? "Votes from all paper proxy forms" : `Votes for ${name}`}
           </DialogTitle>
           <p className="text-sm text-[hsl(var(--muted-foreground))]">
             Enter what each shareholder ticked on their proxy form. Pick a resolution, fill in the usual vote for everyone, then change anyone who voted differently.
@@ -168,7 +169,7 @@ export function ProxyFormVotesDialog({
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="relative w-72 max-w-full">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[hsl(var(--muted-foreground))]" />
-                    <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, CHN or form ref" className="pl-9 h-10" />
+                    <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={allForms ? "Search shareholder, proxy, CHN or form ref" : "Search name, CHN or form ref"} className="pl-9 h-10" />
                   </div>
                   <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
                     <input type="checkbox" className="h-4 w-4 accent-[hsl(var(--primary))]" checked={missingOnly} onChange={(e) => setMissingOnly(e.target.checked)} />
@@ -193,7 +194,7 @@ export function ProxyFormVotesDialog({
                       )}
                       {votable.map((f) => (
                         <tr key={f.proxyId}>
-                          <HolderCells f={f} />
+                          <HolderCells f={f} showProxy={allForms} />
                           <td className="px-4 py-3">
                             <VoteControl eventId={eventId} form={f} res={res} cell={cellOf(f)} editable={editable} />
                           </td>
@@ -209,7 +210,7 @@ export function ProxyFormVotesDialog({
                       )}
                       {others.map((f) => (
                         <tr key={f.proxyId} className="text-[hsl(var(--muted-foreground))]">
-                          <HolderCells f={f} muted />
+                          <HolderCells f={f} muted showProxy={allForms} />
                           <td className="px-4 py-3 text-sm"><ReadOnlyReason cell={cellOf(f)} /></td>
                         </tr>
                       ))}
@@ -235,7 +236,7 @@ export function ProxyFormVotesDialog({
   );
 }
 
-function HolderCells({ f, muted }: { f: FormVotesRow; muted?: boolean }) {
+function HolderCells({ f, muted, showProxy }: { f: FormVotesRow; muted?: boolean; showProxy?: boolean }) {
   return (
     <>
       <td className="px-4 py-3">
@@ -243,6 +244,11 @@ function HolderCells({ f, muted }: { f: FormVotesRow; muted?: boolean }) {
         {(f.chn || f.formReference) && (
           <p className="text-xs text-[hsl(var(--muted-foreground))]">
             {[f.chn ? `CHN ${f.chn}` : null, f.formReference ? `Form ${f.formReference}` : null].filter(Boolean).join(" · ")}
+          </p>
+        )}
+        {showProxy && f.proxyName && (
+          <p className="text-xs text-[hsl(var(--muted-foreground))]">
+            Proxy: <span className="font-medium text-[hsl(var(--foreground))]">{proxyDisplayName({ proxyType: f.proxyType ?? undefined, proxyName: f.proxyName })}</span>
           </p>
         )}
       </td>
@@ -288,7 +294,7 @@ function Summary({ title, t, name }: { title: string; t?: FormVotesTotals; name:
   return (
     <div className="rounded-xl border border-[hsl(var(--border))] p-4">
       <p className="text-base font-semibold text-[hsl(var(--foreground))]">{title}</p>
-      <p className="text-xs text-[hsl(var(--muted-foreground))]">Shares {name} is voting on this resolution, across all their forms</p>
+      <p className="text-xs text-[hsl(var(--muted-foreground))]">{name === "the proxies" ? "Shares on all paper proxy forms for this resolution" : `Shares ${name} is voting on this resolution, across all their forms`}</p>
       <div className="mt-3 h-3 w-full rounded-full bg-[hsl(var(--muted))] overflow-hidden flex">
         {total > 0 && parts.map((p) => p.v > 0 && <div key={p.key} className={p.bar} style={{ width: `${(p.v / total) * 100}%` }} />)}
       </div>

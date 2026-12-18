@@ -35,6 +35,17 @@ export type ProxyStatus = "PENDING" | "ACCEPTED" | "ATTENDED" | "SUPERSEDED";
 export type ProxySource = "APP" | "FORM";
 export type ProxyType   = "CHAIRMAN" | "NAMED";
 
+/** One resolution's vote for the holding behind a proxy (12-18), for the register's Votes column. */
+export interface ProxyRowVote {
+  resolutionId: string;
+  order:        number;
+  choice?:      VoteChoice | null;
+  /** Who cast it: the proxy (paper form / app proxy) or the shareholder themselves. */
+  votedBy?:     "PROXY" | "HOLDER" | null;
+  /** Resolution status, so a missing vote on a closed one reads differently. */
+  status?:      string;
+}
+
 export interface EventProxy {
   id:                string;
   grantorName:       string;
@@ -72,6 +83,8 @@ export interface EventProxy {
   holderVotedResolutions?: number | null;
   /** Which proxy holder this row belongs to (same key as proxyHolders[].key). */
   proxyHolderKey?:   string | null;
+  /** Per-resolution vote status for this form's holding (12-18). Absent on older backends. */
+  votes?:            ProxyRowVote[];
 }
 
 export interface ProxyTab {
@@ -154,16 +167,19 @@ export const proxyKeys = {
 
 export function useEventProxies(
   eventId: string | null | undefined,
-  { search = "", status = "", page = 0, size = 20, source = "", enabled = true }:
-    { search?: string; status?: string; page?: number; size?: number; source?: string; enabled?: boolean } = {},
+  { search = "", status = "", page = 0, size = 20, source = "", voted = "", enabled = true }:
+    { search?: string; status?: string; page?: number; size?: number; source?: string;
+      /** 12-18: "YES" = a vote on every open/closed resolution, "NO" = missing at least one. */
+      voted?: string; enabled?: boolean } = {},
 ) {
   return useQuery({
-    queryKey: proxyKeys.list(eventId ?? "", search, status, page, size, source),
+    queryKey: [...proxyKeys.list(eventId ?? "", search, status, page, size, source), voted],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (search) params.set("search", search);
       if (status && status !== "ALL") params.set("status", status);
       if (source) params.set("source", source);
+      if (voted) params.set("voted", voted);
       params.set("page", String(page));
       params.set("size", String(size));
       const res = await apiClient.get<ApiResponse<any>>(
@@ -439,8 +455,14 @@ export interface FormVotesRow {
   units?:         number | null;
   formReference?: string | null;
   countedVia?:    string | null;
+  /** The form's proxy holder (12-18): shown when listing ALL paper forms at once. */
+  proxyName?:     string | null;
+  proxyType?:     "CHAIRMAN" | "NAMED" | string | null;
   votes:          Record<string, FormVoteCell>;
 }
+
+/** proxyHolder value meaning "every paper form, whoever the proxy is" (backend 12-18). */
+export const ALL_FORMS_KEY = "ALL";
 
 export interface FormVotesTotals { for: number; against: number; abstain: number; notRecorded: number; locked: number }
 

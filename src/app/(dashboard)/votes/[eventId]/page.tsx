@@ -6,7 +6,7 @@ import Link from "next/link";
 import {
   ArrowLeft, CheckCircle2, XCircle, Radio,
   Users, Share2, ChevronDown, ChevronUp, Timer,
-  Download, PlusCircle, X, ToggleLeft, ToggleRight, Pencil, Check, Lock, MinusCircle, ExternalLink } from "lucide-react";
+  Download, PlusCircle, X, ToggleLeft, ToggleRight, Pencil, Check, Lock, MinusCircle, ExternalLink, Loader2 } from "lucide-react";
 import {
   useVoteResults,
   useRecordOfflineVotes,
@@ -871,7 +871,18 @@ export default function VoteDetailPage({ params }: { params: Promise<{ eventId: 
     }
   }
 
-  if (isLoading) return <Loader variant="page" text="Loading results…" />;
+  // Don't block the whole page on the results call (slow on big events): show
+  // the Proxy Register straight away so both load in parallel, not one after the other.
+  if (isLoading) return (
+    <div className="flex flex-col gap-6">
+      <div className="rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-8 flex items-center justify-center gap-2 text-sm text-[hsl(var(--muted-foreground))]">
+        <Loader2 className="h-4 w-4 animate-spin" /> Loading quorum and resolutions…
+      </div>
+      <div data-tour="vote-proxies">
+        <ProxiesSection eventId={eventId} canMark={canMarkProxies} canEnterForms={canMarkProxies || roleForProxies === "event_manager"} resolutions={[]} />
+      </div>
+    </div>
+  );
   if (!data)     return (
     <div className="flex flex-col items-center justify-center py-20 gap-4">
       <p className="text-[hsl(var(--muted-foreground))]">No vote data found for this event.</p>
