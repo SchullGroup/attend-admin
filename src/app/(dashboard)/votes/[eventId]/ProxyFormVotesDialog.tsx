@@ -21,14 +21,14 @@ import { popup } from "@/lib/popup-store";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import {
   useProxyFormVotes, useSaveProxyFormVotes, useSetProxyFormVote, useDeleteProxyFormVote,
-  FORM_VOTE_SKIP_LABEL, proxyDisplayName, acceptsFormVotes,
+  FORM_VOTE_SKIP_LABEL, proxyDisplayName, acceptsFormVotes, ALL_FORMS_KEY,
   type VoteChoice, type FormVoteCell, type FormVotesRow, type FormVotesResolution, type FormVotesTotals,
 } from "@/api/client-proxies";
 
 const CHOICES: { value: VoteChoice; label: string; on: string; text: string; bar: string }[] = [
-  { value: "FOR",     label: "For",     on: "bg-green-600 text-white border-green-600", text: "text-green-700", bar: "bg-green-500" },
-  { value: "AGAINST", label: "Against", on: "bg-red-600 text-white border-red-600",     text: "text-red-600",   bar: "bg-red-500" },
-  { value: "ABSTAIN", label: "Abstain", on: "bg-slate-600 text-white border-slate-600", text: "text-slate-600", bar: "bg-slate-400" },
+  { value: "FOR",     label: "For",     on: "bg-green-100 text-green-800 font-semibold", text: "text-green-700", bar: "bg-green-400" },
+  { value: "AGAINST", label: "Against", on: "bg-red-100 text-red-700 font-semibold",     text: "text-red-600",   bar: "bg-red-400" },
+  { value: "ABSTAIN", label: "Abstain", on: "bg-slate-200 text-slate-700 font-semibold", text: "text-slate-600", bar: "bg-slate-300" },
 ];
 const CHOICE = Object.fromEntries(CHOICES.map((c) => [c.value, c])) as Record<VoteChoice, (typeof CHOICES)[number]>;
 
@@ -48,14 +48,16 @@ const isVotable = (c: FormVoteCell) => c.status === "COUNTED" || c.status === "N
 
 function statusBadge(r: FormVotesResolution) {
   const s = r.status?.toUpperCase();
-  if (s === "OPEN") return { label: "Open", cls: "bg-green-100 text-green-800" };
-  if (s === "CLOSED") return { label: "Closed", cls: "bg-slate-100 text-slate-600" };
-  return { label: "Not open yet", cls: "bg-amber-50 text-amber-700" };
+  if (s === "OPEN") return { label: "Open", cls: "bg-green-100 text-green-800", dot: "bg-green-400" };
+  if (s === "CLOSED") return { label: "Closed", cls: "bg-slate-100 text-slate-600", dot: "bg-slate-300" };
+  return { label: "Not open yet", cls: "bg-amber-50 text-amber-700", dot: "" };
 }
 
 export function ProxyFormVotesDialog({
-  eventId, holderKey, holderName, holderType, open, onOpenChange, canEdit,
+  eventId, holderKey, holderName, holderType, open, onOpenChange, canEdit, excludedPolls = [],
 }: {
+  /** Candidate polls on this event: the backend doesn't list them here, so say so. */
+  excludedPolls?: { order: number; title: string }[];
   eventId: string;
   holderKey: string | null;
   holderName: string;
@@ -90,7 +92,8 @@ export function ProxyFormVotesDialog({
   }, [resolutions, resId]);
 
   const res = resolutions.find((r) => r.id === resId);
-  const name = data?.proxyHolder ? proxyDisplayName({ proxyType: data.proxyHolder.type, proxyName: data.proxyHolder.name }) : holderName;
+  const allForms = holderKey === ALL_FORMS_KEY;
+  const name = allForms ? "the proxies" : data?.proxyHolder ? proxyDisplayName({ proxyType: data.proxyHolder.type, proxyName: data.proxyHolder.name }) : holderName;
   const isChair = (data?.proxyHolder?.type ?? holderType) === "CHAIRMAN";
   const totalPages = data ? Math.max(1, Math.ceil(data.totalElements / PAGE_SIZE)) : 1;
 
@@ -105,7 +108,7 @@ export function ProxyFormVotesDialog({
       <DialogContent className="sm:max-w-4xl max-h-[92vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl">
-            {isChair ? <Gavel className="h-5 w-5" /> : <UserRound className="h-5 w-5" />} Votes for {name}
+            {isChair ? <Gavel className="h-5 w-5" /> : <UserRound className="h-5 w-5" />} {allForms ? "Votes from all paper proxy forms" : `Votes for ${name}`}
           </DialogTitle>
           <p className="text-sm text-[hsl(var(--muted-foreground))]">
             Enter what each shareholder ticked on their proxy form. Pick a resolution, fill in the usual vote for everyone, then change anyone who voted differently.
@@ -120,31 +123,41 @@ export function ProxyFormVotesDialog({
           <p className="py-12 text-center text-sm text-[hsl(var(--muted-foreground))]">There are no resolutions to vote on here. Candidate polls aren&apos;t supported yet.</p>
         ) : (
           <div className="flex flex-col gap-5 mt-1">
-            {/* 1. Resolution picker */}
-            <div className="flex flex-col gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[hsl(var(--muted-foreground))]">Resolution</p>
-              <div className="flex flex-wrap gap-2">
-                {resolutions.map((r) => {
+            {/* 1. Resolution picker: compact numbered chips in meeting order; the title shows below */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <span className="text-xs font-semibold uppercase tracking-wide text-[hsl(var(--muted-foreground))]">Resolution</span>
+              <div className="flex flex-wrap gap-1.5">
+                {[...resolutions].sort((a, b) => a.order - b.order).map((r) => {
                   const b = statusBadge(r);
                   const on = r.id === resId;
                   return (
                     <button key={r.id} type="button" onClick={() => setResId(r.id)}
-                      className={`text-left rounded-lg border px-3 py-2 max-w-[260px] transition-colors ${on ? "border-[hsl(var(--primary))] bg-[hsl(var(--primary)/0.06)] ring-1 ring-[hsl(var(--primary))]" : "border-[hsl(var(--border))] hover:bg-[hsl(var(--muted)/0.5)]"} ${acceptsFormVotes(r) ? "" : "opacity-75"}`}>
-                      <span className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-[hsl(var(--foreground))]">Resolution {r.order}</span>
-                        <span className={`text-[11px] font-medium rounded-full px-2 py-0.5 ${b.cls}`}>{b.label}</span>
-                      </span>
-                      <span className="block text-sm text-[hsl(var(--muted-foreground))] truncate" title={r.title}>{r.title}</span>
+                      title={`Resolution ${r.order}: ${r.title} (${b.label.toLowerCase()})`}
+                      className={`relative h-9 min-w-[2.25rem] px-2.5 rounded-lg border text-sm font-semibold tabular-nums transition-colors ${on
+                        ? "border-[hsl(var(--primary))] bg-[hsl(var(--primary))] text-white"
+                        : "border-[hsl(var(--border))] bg-[hsl(var(--background))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))]"}`}>
+                      {r.order}
+                      {b.dot && <span className={`absolute -top-1 -right-1 h-2 w-2 rounded-full ring-2 ring-[hsl(var(--background))] ${b.dot}`} />}
                     </button>
                   );
                 })}
               </div>
+              <span className="ml-auto inline-flex items-center gap-3 text-[11px] text-[hsl(var(--muted-foreground))]">
+                <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-green-400" /> Open</span>
+                <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-slate-300" /> Closed</span>
+              </span>
             </div>
+            {excludedPolls.length > 0 && (
+              <p className="-mt-2 text-xs text-[hsl(var(--muted-foreground))]">
+                Not listed: {excludedPolls.map((p) => `Resolution ${p.order}`).join(", ")} ({excludedPolls.length === 1 ? "a candidate poll" : "candidate polls"}).
+                Proxy-form votes on candidate polls can&apos;t be entered here yet.
+              </p>
+            )}
 
             {res && (
               <>
                 {/* 2. Where this resolution stands */}
-                <Summary title={`Resolution ${res.order} · ${res.title}`} t={data?.totals?.[res.id]} name={name} />
+                <Summary title={`Resolution ${res.order} · ${res.title}`} badge={statusBadge(res)} t={data?.totals?.[res.id]} name={name} />
 
                 {canEdit && !acceptsFormVotes(res) && (
                   <p className="text-sm rounded-lg bg-[hsl(var(--muted)/0.5)] px-3 py-2 text-[hsl(var(--muted-foreground))]">
@@ -168,7 +181,7 @@ export function ProxyFormVotesDialog({
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="relative w-72 max-w-full">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[hsl(var(--muted-foreground))]" />
-                    <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, CHN or form ref" className="pl-9 h-10" />
+                    <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={allForms ? "Search shareholder, proxy, CHN or form ref" : "Search name, CHN or form ref"} className="pl-9 h-10" />
                   </div>
                   <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
                     <input type="checkbox" className="h-4 w-4 accent-[hsl(var(--primary))]" checked={missingOnly} onChange={(e) => setMissingOnly(e.target.checked)} />
@@ -193,7 +206,7 @@ export function ProxyFormVotesDialog({
                       )}
                       {votable.map((f) => (
                         <tr key={f.proxyId}>
-                          <HolderCells f={f} />
+                          <HolderCells f={f} showProxy={allForms} />
                           <td className="px-4 py-3">
                             <VoteControl eventId={eventId} form={f} res={res} cell={cellOf(f)} editable={editable} />
                           </td>
@@ -209,7 +222,7 @@ export function ProxyFormVotesDialog({
                       )}
                       {others.map((f) => (
                         <tr key={f.proxyId} className="text-[hsl(var(--muted-foreground))]">
-                          <HolderCells f={f} muted />
+                          <HolderCells f={f} muted showProxy={allForms} />
                           <td className="px-4 py-3 text-sm"><ReadOnlyReason cell={cellOf(f)} /></td>
                         </tr>
                       ))}
@@ -235,7 +248,7 @@ export function ProxyFormVotesDialog({
   );
 }
 
-function HolderCells({ f, muted }: { f: FormVotesRow; muted?: boolean }) {
+function HolderCells({ f, muted, showProxy }: { f: FormVotesRow; muted?: boolean; showProxy?: boolean }) {
   return (
     <>
       <td className="px-4 py-3">
@@ -243,6 +256,11 @@ function HolderCells({ f, muted }: { f: FormVotesRow; muted?: boolean }) {
         {(f.chn || f.formReference) && (
           <p className="text-xs text-[hsl(var(--muted-foreground))]">
             {[f.chn ? `CHN ${f.chn}` : null, f.formReference ? `Form ${f.formReference}` : null].filter(Boolean).join(" · ")}
+          </p>
+        )}
+        {showProxy && f.proxyName && (
+          <p className="text-xs text-[hsl(var(--muted-foreground))]">
+            Proxy: <span className="font-medium text-[hsl(var(--foreground))]">{proxyDisplayName({ proxyType: f.proxyType ?? undefined, proxyName: f.proxyName })}</span>
           </p>
         )}
       </td>
@@ -277,18 +295,21 @@ function ReadOnlyReason({ cell }: { cell: FormVoteCell }) {
 }
 
 /** Shares split for one resolution, as a bar plus big figures. */
-function Summary({ title, t, name }: { title: string; t?: FormVotesTotals; name: string }) {
+function Summary({ title, t, name, badge }: { title: string; t?: FormVotesTotals; name: string; badge?: { label: string; cls: string } }) {
   const parts = [
     { key: "FOR", label: "For", v: t?.for ?? 0, text: CHOICE.FOR.text, bar: CHOICE.FOR.bar },
     { key: "AGAINST", label: "Against", v: t?.against ?? 0, text: CHOICE.AGAINST.text, bar: CHOICE.AGAINST.bar },
     { key: "ABSTAIN", label: "Abstain", v: t?.abstain ?? 0, text: CHOICE.ABSTAIN.text, bar: CHOICE.ABSTAIN.bar },
-    { key: "NONE", label: "No vote yet", v: t?.notRecorded ?? 0, text: "text-amber-700", bar: "bg-amber-300" },
+    { key: "NONE", label: "No vote yet", v: t?.notRecorded ?? 0, text: "text-[hsl(var(--muted-foreground))]", bar: "bg-transparent" },
   ];
   const total = parts.reduce((a, p) => a + p.v, 0);
   return (
     <div className="rounded-xl border border-[hsl(var(--border))] p-4">
-      <p className="text-base font-semibold text-[hsl(var(--foreground))]">{title}</p>
-      <p className="text-xs text-[hsl(var(--muted-foreground))]">Shares {name} is voting on this resolution, across all their forms</p>
+      <p className="text-base font-semibold text-[hsl(var(--foreground))] flex flex-wrap items-center gap-2">
+        {title}
+        {badge && <span className={`text-[11px] font-medium rounded-full px-2 py-0.5 ${badge.cls}`}>{badge.label}</span>}
+      </p>
+      <p className="text-xs text-[hsl(var(--muted-foreground))]">{name === "the proxies" ? "Shares on all paper proxy forms for this resolution" : `Shares ${name} is voting on this resolution, across all their forms`}</p>
       <div className="mt-3 h-3 w-full rounded-full bg-[hsl(var(--muted))] overflow-hidden flex">
         {total > 0 && parts.map((p) => p.v > 0 && <div key={p.key} className={p.bar} style={{ width: `${(p.v / total) * 100}%` }} />)}
       </div>
@@ -431,7 +452,7 @@ function VoteControl({ eventId, form, res, cell, editable }: {
           Clear
         </button>
       ) : (
-        <span className="text-xs font-medium text-amber-700">No vote yet</span>
+        <span className="text-xs font-medium text-[hsl(var(--muted-foreground))]">No vote yet</span>
       )}
       {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-[hsl(var(--muted-foreground))]" />}
     </div>

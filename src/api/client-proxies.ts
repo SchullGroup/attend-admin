@@ -35,6 +35,17 @@ export type ProxyStatus = "PENDING" | "ACCEPTED" | "ATTENDED" | "SUPERSEDED";
 export type ProxySource = "APP" | "FORM";
 export type ProxyType   = "CHAIRMAN" | "NAMED";
 
+/** One resolution's vote for the holding behind a proxy (12-18), for the register's Votes column. */
+export interface ProxyRowVote {
+  resolutionId: string;
+  order:        number;
+  choice?:      VoteChoice | null;
+  /** Who cast it: the proxy (paper form / app proxy) or the shareholder themselves. */
+  votedBy?:     "PROXY" | "HOLDER" | null;
+  /** Resolution status, so a missing vote on a closed one reads differently. */
+  status?:      string;
+}
+
 export interface EventProxy {
   id:                string;
   grantorName:       string;
@@ -72,6 +83,8 @@ export interface EventProxy {
   holderVotedResolutions?: number | null;
   /** Which proxy holder this row belongs to (same key as proxyHolders[].key). */
   proxyHolderKey?:   string | null;
+  /** Per-resolution vote status for this form's holding (12-18). Absent on older backends. */
+  votes?:            ProxyRowVote[];
 }
 
 export interface ProxyTab {
@@ -102,7 +115,7 @@ export interface ProxyListResponse {
   size:       number;
   proxies:    EventProxy[];
   /** Server-side totals per proxy holder across the WHOLE event (not just this page), when available. */
-  proxyHolders?: ProxyHolderTotal[];
+  proxyHolders?: ProxyHolderTotal[] | null;
 }
 
 function normalize(raw: any): ProxyListResponse {
@@ -133,6 +146,7 @@ function normalize(raw: any): ProxyListResponse {
     countedVia:        p?.countedVia ?? null,
     holderVotedResolutions: p?.holderVotedResolutions ?? null,
     proxyHolderKey:    p?.proxyHolderKey ?? null,
+    votes:             Array.isArray(p?.votes) ? p.votes : undefined,
   }));
   return {
     eventId:    raw?.eventId ?? "",
@@ -143,7 +157,8 @@ function normalize(raw: any): ProxyListResponse {
     page:       raw?.page ?? 0,
     size:       raw?.size ?? proxies.length,
     proxies,
-    proxyHolders: Array.isArray(raw?.proxyHolders) ? raw.proxyHolders : undefined,
+    // 12-18: sent on page 0 only, `null` on later pages. Keep null distinct from "not supported" (undefined).
+    proxyHolders: Array.isArray(raw?.proxyHolders) ? raw.proxyHolders : raw?.proxyHolders === null ? null : undefined,
   };
 }
 
@@ -154,16 +169,19 @@ export const proxyKeys = {
 
 export function useEventProxies(
   eventId: string | null | undefined,
-  { search = "", status = "", page = 0, size = 20, source = "", enabled = true }:
-    { search?: string; status?: string; page?: number; size?: number; source?: string; enabled?: boolean } = {},
+  { search = "", status = "", page = 0, size = 20, source = "", voted = "", enabled = true }:
+    { search?: string; status?: string; page?: number; size?: number; source?: string;
+      /** 12-18: "YES" = a vote on every open/closed resolution, "NO" = missing at least one. */
+      voted?: string; enabled?: boolean } = {},
 ) {
   return useQuery({
-    queryKey: proxyKeys.list(eventId ?? "", search, status, page, size, source),
+    queryKey: [...proxyKeys.list(eventId ?? "", search, status, page, size, source), voted],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (search) params.set("search", search);
       if (status && status !== "ALL") params.set("status", status);
       if (source) params.set("source", source);
+      if (voted) params.set("voted", voted);
       params.set("page", String(page));
       params.set("size", String(size));
       const res = await apiClient.get<ApiResponse<any>>(
@@ -380,6 +398,68 @@ export function useDeleteProxyForm() {
   });
 }
 
+// ---------------------------------------------------------------------------
+// CSV import of paper proxy forms (backend 2026-12-18)
+//   POST …/proxies/forms/import?dryRun=true|false&update=false   multipart file
+//   GET  …/proxies/forms/import/template                        text/csv
+// ---------------------------------------------------------------------------
+
+export interface ImportCodeMessage { code: string; message?: string }
+export interface ProxyImportRow {
+  row:       number;
+  chn?:      string;
+  status:    "CREATED" | "UPDATED" | "SKIPPED" | string;
+  proxyId?:  string;
+  code?:     string;
+  message?:  string;
+  warnings?: ImportCodeMessage[];
+}
+export interface ProxyImportResult {
+  dryRun:        boolean;
+  rows:          number;
+  created:       number;
+  updated:       number;
+  skipped:       number;
+  votesRecorded: number;
+  results:       ProxyImportRow[];
+}
+
+export function useImportProxyForms() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ eventId, file, dryRun, update }: { eventId: string; file: File; dryRun: boolean; update: boolean }) => {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await apiClient.post(`/api/v1/client/votes/${eventId}/proxies/forms/import`, fd, {
+        params: { dryRun, update },
+        headers: { "Content-Type": "multipart/form-data" },
+        timeout: 5 * 60 * 1000, // big files: let the server finish
+      });
+      return ((res.data as any)?.data ?? res.data) as ProxyImportResult;
+    },
+    onSuccess: (r, { eventId }) => {
+      if (r.dryRun) return;
+      qc.invalidateQueries({ queryKey: ["proxies", "list"] });
+      qc.invalidateQueries({ queryKey: formVotesKeys.all(eventId) });
+      qc.invalidateQueries({ queryKey: ["clientVotes", "results", eventId] });
+      qc.invalidateQueries({ queryKey: ["live", "detail", eventId] });
+    },
+  });
+}
+
+export async function downloadProxyImportTemplate(eventId: string) {
+  try {
+    const res = await apiClient.get<Blob>(`/api/v1/client/votes/${eventId}/proxies/forms/import/template`, { responseType: "blob" });
+    const url = URL.createObjectURL(res.data);
+    const a = document.createElement("a");
+    a.href = url; a.download = `proxy-forms-template.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (e) {
+    parseAndToastApiError(e, "Couldn't download the template.");
+  }
+}
+
 export async function exportProxyRegister(eventId: string) {
   try {
     const res = await apiClient.get<Blob>(`/api/v1/client/votes/${eventId}/proxies/export`, { responseType: "blob" });
@@ -439,8 +519,14 @@ export interface FormVotesRow {
   units?:         number | null;
   formReference?: string | null;
   countedVia?:    string | null;
+  /** The form's proxy holder (12-18): shown when listing ALL paper forms at once. */
+  proxyName?:     string | null;
+  proxyType?:     "CHAIRMAN" | "NAMED" | string | null;
   votes:          Record<string, FormVoteCell>;
 }
+
+/** proxyHolder value meaning "every paper form, whoever the proxy is" (backend 12-18). */
+export const ALL_FORMS_KEY = "ALL";
 
 export interface FormVotesTotals { for: number; against: number; abstain: number; notRecorded: number; locked: number }
 

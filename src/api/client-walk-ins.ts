@@ -100,6 +100,8 @@ export interface Paged<T> {
   totalElements: number;
   totalPages:    number;
   last?:         boolean;
+  /** 12-18: register search stops counting at 1,000; true means "1,000+". */
+  totalCapped?:  boolean;
 }
 
 function paged<T>(raw: any, page: number, size: number): Paged<T> {
@@ -112,6 +114,7 @@ function paged<T>(raw: any, page: number, size: number): Paged<T> {
     totalElements: d?.totalElements ?? d?.totalCount ?? content.length,
     totalPages:    d?.totalPages ?? 1,
     last:          d?.last,
+    totalCapped:   !!d?.totalCapped,
   };
 }
 
@@ -142,6 +145,29 @@ export function useRegisterSearch(eventId: string, q: string, page = 0, size = 2
 
 // ── Walk-in shareholders ───────────────────────────────────────────────────
 
+/**
+ * Patch one holding in every cached register-search page, so the row flips to
+ * "Checked in" / back the moment the server answers.
+ */
+function patchSearchRow(qc: ReturnType<typeof useQueryClient>, eventId: string, shareholderId: string, patch: Partial<RegisterSearchResult>) {
+  qc.setQueriesData<Paged<RegisterSearchResult>>({ queryKey: [...walkInKeys.all(eventId), "search"] }, (old) =>
+    old ? { ...old, content: old.content.map((r) => (r.shareholderId === shareholderId ? { ...r, ...patch } : r)) } : old,
+  );
+}
+
+/**
+ * Refresh after a check-in / undo WITHOUT making the button wait for it.
+ * - Walk-in lists (small, paged) refetch in the background.
+ * - Register searches are only marked stale (refetchType "none"): re-running a
+ *   search over a 2M-row register after every check-in is what made each one
+ *   take seconds. The patched row is already correct; the search refreshes the
+ *   next time staff type.
+ */
+function refreshAfterCheckIn(qc: ReturnType<typeof useQueryClient>, eventId: string) {
+  void qc.invalidateQueries({ queryKey: [...walkInKeys.all(eventId), "shareholders"] });
+  void qc.invalidateQueries({ queryKey: [...walkInKeys.all(eventId), "search"], refetchType: "none" });
+}
+
 export function useCheckInWalkInShareholder() {
   const qc = useQueryClient();
   return useMutation({
@@ -152,7 +178,14 @@ export function useCheckInWalkInShareholder() {
       });
       return { message: (res.data as any)?.message as string | undefined, data: ((res.data as any)?.data ?? res.data) as WalkInShareholder };
     },
-    onSettled: (_d, _e, { eventId }) => qc.invalidateQueries({ queryKey: walkInKeys.all(eventId) }),
+    onSuccess: ({ data }, { eventId, shareholderId }) => {
+      patchSearchRow(qc, eventId, shareholderId, {
+        checkedIn: true, method: "WALK_IN" as CheckInMethod,
+        checkedInAt: data?.checkedInAt ?? new Date().toISOString(), walkInId: data?.id ?? null,
+      });
+    },
+    // Not returned: the button and toast don't wait for the refetch.
+    onSettled: (_d, _e, { eventId }) => { refreshAfterCheckIn(qc, eventId); },
   });
 }
 
@@ -162,7 +195,13 @@ export function useUndoWalkInShareholder() {
     mutationFn: async ({ eventId, walkInId }: { eventId: string; walkInId: string }) => {
       await apiClient.delete(`${base(eventId)}/walk-ins/shareholders/${walkInId}`);
     },
-    onSettled: (_d, _e, { eventId }) => qc.invalidateQueries({ queryKey: walkInKeys.all(eventId) }),
+    onSuccess: (_d, { eventId, walkInId }) => {
+      // Find the row by its walk-in id and flip it back.
+      qc.setQueriesData<Paged<RegisterSearchResult>>({ queryKey: [...walkInKeys.all(eventId), "search"] }, (old) =>
+        old ? { ...old, content: old.content.map((r) => (r.walkInId === walkInId ? { ...r, checkedIn: false, method: undefined, checkedInAt: null, walkInId: null } : r)) } : old,
+      );
+    },
+    onSettled: (_d, _e, { eventId }) => { refreshAfterCheckIn(qc, eventId); },
   });
 }
 

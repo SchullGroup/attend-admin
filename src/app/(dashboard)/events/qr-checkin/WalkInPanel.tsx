@@ -89,14 +89,16 @@ function ShareholderWalkIn({ eventId, color, onCheckedIn }: { eventId: string; c
   const { data, isFetching, isError, refetch } = useRegisterSearch(eventId, term, 0, 20);
   const checkIn = useCheckInWalkInShareholder();
   const undo    = useUndoWalkInShareholder();
-  const [busyId, setBusyId] = useState<string | null>(null);
+  // Several check-ins can be in flight at once (a queue at the desk); track each row.
+  const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
+  const setBusy = (id: string, on: boolean) => setBusyIds((p) => { const n = new Set(p); on ? n.add(id) : n.delete(id); return n; });
   const results = term.length >= 2 ? (data?.content ?? []) : [];
   // Recent walk-in shareholders, shown while the search box is empty.
   const { data: recentPage } = useWalkInShareholders(eventId, 0, 20);
   const recent = recentPage?.content ?? [];
 
   function doCheckIn(r: RegisterSearchResult) {
-    setBusyId(r.shareholderId);
+    setBusy(r.shareholderId, true);
     checkIn.mutate(
       { eventId, shareholderId: r.shareholderId },
       {
@@ -115,7 +117,7 @@ function ShareholderWalkIn({ eventId, color, onCheckedIn }: { eventId: string; c
             toast.error(e.message ?? "Couldn't check them in. Please try again.");
           }
         },
-        onSettled: () => setBusyId(null),
+        onSettled: () => setBusy(r.shareholderId, false),
       },
     );
   }
@@ -126,13 +128,13 @@ function ShareholderWalkIn({ eventId, color, onCheckedIn }: { eventId: string; c
       "Undo this check-in?",
       `${r.fullName} will be removed from attendance. You can check them in again.`,
       () => {
-        setBusyId(r.shareholderId);
+        setBusy(r.shareholderId, true);
         undo.mutate(
           { eventId, walkInId: r.walkInId! },
           {
             onSuccess: () => toast.success(`Check-in undone for ${r.fullName}`),
             onError: (err) => toast.error(apiErrorOf(err).message ?? "Couldn't undo the check-in."),
-            onSettled: () => setBusyId(null),
+            onSettled: () => setBusy(r.shareholderId, false),
           },
         );
       },
@@ -201,9 +203,10 @@ function ShareholderWalkIn({ eventId, color, onCheckedIn }: { eventId: string; c
           No active shareholder on this register matches &ldquo;{term}&rdquo;.
         </p>
       ) : (
+        <>
         <div className="rounded-xl border border-[hsl(var(--border))] divide-y divide-[hsl(var(--border))] max-h-[420px] overflow-y-auto">
           {results.map((r) => {
-            const busy = busyId === r.shareholderId;
+            const busy = busyIds.has(r.shareholderId);
             const how = METHOD_LABEL[(r.method ?? "") as string] ?? "";
             return (
               <div key={r.shareholderId} className="flex items-center gap-3 px-4 py-3">
@@ -254,6 +257,12 @@ function ShareholderWalkIn({ eventId, color, onCheckedIn }: { eventId: string; c
             );
           })}
         </div>
+        {(data?.last === false || (data?.totalElements ?? 0) > results.length) && (
+          <p className="mt-2 text-xs text-[hsl(var(--muted-foreground))] text-center">
+            Showing the first {results.length} of {data?.totalCapped ? "1,000+" : (data?.totalElements ?? 0).toLocaleString()} matches. Type more of the name, or search by CHN.
+          </p>
+        )}
+        </>
       )}
     </div>
   );

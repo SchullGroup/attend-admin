@@ -608,7 +608,9 @@ export function RegisterShareholdersSection({ registerId }: { registerId: string
               {searchInput.trim().length === 1
                 ? "Enter at least 2 characters"
                 : search
-                  ? `${data?.totalCount ?? 0} result${(data?.totalCount ?? 0) === 1 ? "" : "s"}`
+                  ? data?.totalCapped
+                    ? `${(data?.totalCount ?? 1000).toLocaleString()}+ results`
+                    : `${(data?.totalCount ?? 0).toLocaleString()} result${(data?.totalCount ?? 0) === 1 ? "" : "s"}`
                   : `Showing ${shareholders.length} of ${(data?.totalCount ?? shareholders.length).toLocaleString()}`}
             </p>
             {isClientAdmin && selectedIds.size > 0 && (
@@ -816,10 +818,10 @@ export function RegisterShareholdersSection({ registerId }: { registerId: string
           </table>
           </div>
         )}
-        {!isLoading && (data?.totalPages ?? 1) > 1 && (
+        {!isLoading && ((data?.totalPages ?? 1) > 1 || page > 0 || data?.last === false) && (
           <div className="flex items-center justify-between border-t border-[hsl(var(--border))] px-5 py-3">
             <p className="text-xs text-[hsl(var(--muted-foreground))]">
-              Page {(data?.page ?? page) + 1} of {data?.totalPages ?? 1}
+              Page {(data?.page ?? page) + 1}{data?.totalCapped ? "" : ` of ${data?.totalPages ?? 1}`}
             </p>
             <div className="flex items-center gap-1.5">
               <Button
@@ -838,7 +840,8 @@ export function RegisterShareholdersSection({ registerId }: { registerId: string
                 variant="outline"
                 className="h-8 gap-1 px-2.5"
                 onClick={() => setPage((current) => current + 1)}
-                disabled={page >= (data?.totalPages ?? 1) - 1 || isFetching}
+                // With a capped total, `last` decides whether there's another page.
+                disabled={(data?.last ?? page >= (data?.totalPages ?? 1) - 1) || isFetching}
               >
                 Next <ChevronRight className="h-3.5 w-3.5" />
               </Button>

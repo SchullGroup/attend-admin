@@ -14,14 +14,17 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
   Users, Search, Loader2, CheckCircle2, Copy, Check,
-  Upload, X, FileText, AlertCircle, FilePlus2, Download, Pencil, Trash2, Gavel,
+  Upload, X, FileText, AlertCircle, FilePlus2, Download, Pencil, Trash2, Gavel, FileSpreadsheet, MoreHorizontal, Vote,
 } from "lucide-react";
 import { popup } from "@/lib/popup-store";
 import { ProxyFormDialog } from "./ProxyFormDialog";
 import { ProxyHolderTotals } from "./ProxyHolderTotals";
+import { ImportProxyFormsDialog } from "./ImportProxyFormsDialog";
+import { ProxyFormVotesDialog } from "./ProxyFormVotesDialog";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import {
   useEventProxies, useMarkProxyAttended, useUnmarkProxyAttended, useUploadProxyVotes,
-  useDeleteProxyForm, exportProxyRegister, proxyDisplayName,
+  useDeleteProxyForm, exportProxyRegister, proxyDisplayName, ALL_FORMS_KEY, type ProxyRowVote,
   type EventProxy, type ProxyStatus, type ProxyVoteInput,
 } from "@/api/client-proxies";
 import type { ResolutionResult } from "@/api/client-votes";
@@ -83,6 +86,54 @@ const STATUS_STYLE: Record<string, string> = {
   LODGED:     "bg-blue-100 text-blue-700",
 };
 
+const VOTED_FILTERS = [
+  { key: "",    label: "All votes" },
+  { key: "NO",  label: "Not voted" },
+  { key: "YES", label: "Voted" },
+] as const;
+
+const SHORT_CHOICE: Record<string, { label: string; cls: string }> = {
+  FOR:     { label: "For",     cls: "bg-green-100 text-green-800" },
+  AGAINST: { label: "Against", cls: "bg-red-100 text-red-700" },
+  ABSTAIN: { label: "Abstain", cls: "bg-slate-200 text-slate-600" },
+};
+
+/**
+ * "Who has voted", compactly: a status line and one small numbered square per
+ * resolution, coloured by the vote (green For, red Against, grey Abstain, outline = no vote).
+ * Hover a square for the resolution and who cast it.
+ */
+function VotesCell({ votes }: { votes?: ProxyRowVote[] }) {
+  if (!votes) return <span className="text-xs text-[hsl(var(--muted-foreground))]">—</span>;
+  if (votes.length === 0) return <span className="text-xs text-[hsl(var(--muted-foreground))]">No resolutions</span>;
+  const sorted = [...votes].sort((a, b) => a.order - b.order);
+  const done = sorted.filter((v) => v.choice).length;
+  const head = done === sorted.length
+    ? { t: "Voted", c: "text-green-700" }
+    : done > 0 ? { t: `${done} of ${sorted.length} voted`, c: "text-amber-700" }
+    : { t: "Not voted", c: "text-[hsl(var(--muted-foreground))]" };
+  return (
+    <div>
+      <p className={`text-xs font-semibold ${head.c}`}>{head.t}</p>
+      <div className="mt-1 flex flex-wrap gap-0.5 max-w-[220px]">
+        {sorted.map((v) => {
+          const c = v.choice ? SHORT_CHOICE[v.choice] : null;
+          const by = v.votedBy === "HOLDER" ? ", by the shareholder" : v.votedBy === "PROXY" ? ", by the proxy" : "";
+          return (
+            <span
+              key={v.resolutionId}
+              title={`Resolution ${v.order}: ${c ? c.label + by : "no vote yet"}`}
+              className={`h-5 min-w-[1.25rem] px-1 rounded text-[10px] font-semibold leading-5 text-center tabular-nums ${c ? c.cls : "border border-dashed border-[hsl(var(--border))] text-[hsl(var(--muted-foreground))]"} ${v.votedBy === "HOLDER" ? "ring-1 ring-offset-1 ring-[hsl(var(--foreground)/0.4)]" : ""}`}
+            >
+              {v.order}
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 const SOURCE_FILTERS = [
   { key: "",     label: "All sources" },
   { key: "APP",  label: "App" },
@@ -111,6 +162,7 @@ export function ProxiesSection({
   const [page, setPage] = useUrlPageState("ppage");
   const [searchInput, setSearchInput, search] = useUrlSearchState("pq", 400, { ppage: null });
   const [source] = useUrlState("psrc", "");
+  const [voted]  = useUrlState("pvoted", "");
   const size = 20;
 
   const { data, isLoading, isFetching } = useEventProxies(eventId, {
@@ -119,13 +171,24 @@ export function ProxiesSection({
     page,
     size,
     source,
+    voted,
   });
+  // Proxy totals come with page 0 only (12-18). On later pages fetch page 0 (1 row) just for them.
+  const { data: firstPage } = useEventProxies(eventId, { page: 0, size: 1, enabled: page > 0 });
+  // null while loading, so the old client-side fallback (for backends without proxyHolders) doesn't fire early.
+  const totalsSource = page === 0 ? data : firstPage;
+  const holderTotals = totalsSource ? totalsSource.proxyHolders : null;
   const deleteForm = useDeleteProxyForm();
   const [formOpen, setFormOpen]     = useState(false);
   const [formEditing, setFormEditing] = useState<EventProxy | null>(null);
   const [exporting, setExporting]   = useState(false);
 
   function openNewForm()            { setFormEditing(null); setFormOpen(true); }
+  const [importOpen, setImportOpen] = useState(false);
+  const [allVotesOpen, setAllVotesOpen] = useState(false);
+  const candidatePolls = resolutions
+    .filter((r) => String(r.resolutionType ?? "").toUpperCase() === "CANDIDATE")
+    .map((r) => ({ order: r.order, title: r.title }));
   function openEditForm(p: EventProxy) { setFormEditing(p); setFormOpen(true); }
   function confirmRemoveForm(p: EventProxy) {
     popup.confirm(
@@ -211,51 +274,71 @@ export function ProxiesSection({
 
   return (
     <Card className="attend-card mt-6">
-      <div className="px-5 py-4 border-b border-[hsl(var(--border))] flex items-center gap-2 flex-wrap">
-        <Users className="h-4 w-4 text-[hsl(var(--muted-foreground))]" />
-        <h2 className="font-semibold text-[hsl(var(--foreground))]">Proxy Register</h2>
-        {data && (
-          <span className="text-xs text-[hsl(var(--muted-foreground))]">
-            {data.summary.total} total · {data.summary.pending} pending · {data.summary.attended} attended
-            {!!data.summary.forms && <> · {data.summary.forms} paper forms</>}
-            {!!data.summary.superseded && <> · {data.summary.superseded} superseded</>}
-          </span>
-        )}
-        {canEnterForms && (
-          <Button size="sm" className="h-7 gap-1.5 text-xs" onClick={openNewForm}>
-            <FilePlus2 className="h-3.5 w-3.5" /> Add proxy form
-          </Button>
-        )}
-        <Button
-          size="sm" variant="outline" className="h-7 gap-1.5 text-xs" disabled={exporting}
-          onClick={async () => { setExporting(true); await exportProxyRegister(eventId); setExporting(false); }}
-        >
-          {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} Export
-        </Button>
-        {canMark && resolutions.length > 0 && (
-          <Button
-            size="sm" variant="outline" className="h-7 gap-1.5 text-xs"
-            onClick={() => setShowUpload((v) => !v)}
-          >
-            {showUpload ? <X className="h-3.5 w-3.5" /> : <Upload className="h-3.5 w-3.5" />}
-            {showUpload ? "Cancel" : "Bulk Upload Proxy Votes"}
-          </Button>
-        )}
-        <div className="relative ml-auto">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[hsl(var(--muted-foreground))]" />
-          <input
-            type="text"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search proxy, holder, CHN, form ref…"
-            className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-[hsl(var(--foreground))] w-56 focus:outline-none focus:ring-2 focus:ring-[hsl(var(--primary)/0.3)]"
-          />
+      {/* Header: title + summary, one primary action, the rest under "More" */}
+      <div className="px-5 py-4 border-b border-[hsl(var(--border))] flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-semibold text-[hsl(var(--foreground))] inline-flex items-center gap-2">
+            <Users className="h-4 w-4 text-[hsl(var(--muted-foreground))]" /> Proxy Register
+          </h2>
+          {data && (
+            <p className="text-xs text-[hsl(var(--muted-foreground))] mt-0.5">
+              {data.summary.total.toLocaleString()} {data.summary.total === 1 ? "proxy" : "proxies"}
+              {!!data.summary.forms && <> · {data.summary.forms.toLocaleString()} paper form{data.summary.forms === 1 ? "" : "s"}</>}
+              {" · "}{data.summary.attended.toLocaleString()} attended
+              {!!data.summary.superseded && <> · {data.summary.superseded.toLocaleString()} superseded</>}
+            </p>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          {!!data?.summary.forms && (
+            <Button size="sm" className="h-8 gap-1.5" onClick={() => setAllVotesOpen(true)}
+              title="Enter the votes written on every paper proxy form, in one list">
+              <Vote className="h-3.5 w-3.5" /> {canEnterForms ? "Record votes" : "View form votes"}
+            </Button>
+          )}
+          {canEnterForms && (
+            <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={openNewForm}>
+              <FilePlus2 className="h-3.5 w-3.5" /> Add proxy form
+            </Button>
+          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="outline" className="h-8 gap-1" aria-label="More actions">
+                {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />} More
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              {canEnterForms && (
+                <DropdownMenuItem onClick={() => setImportOpen(true)} className="gap-2">
+                  <FileSpreadsheet className="h-4 w-4" /> Import forms from CSV
+                </DropdownMenuItem>
+              )}
+              {canMark && resolutions.length > 0 && (
+                <DropdownMenuItem onClick={() => setShowUpload(true)} className="gap-2">
+                  <Upload className="h-4 w-4" /> Upload in-room proxy votes
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem
+                disabled={exporting}
+                onClick={async () => { setExporting(true); await exportProxyRegister(eventId); setExporting(false); }}
+                className="gap-2"
+              >
+                <Download className="h-4 w-4" /> Export register
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
       {/* ── Bulk proxy-vote upload panel ── */}
       {canMark && showUpload && (
         <div className="px-5 py-4 border-b border-[hsl(var(--border))] bg-[hsl(var(--muted)/0.2)] flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-[hsl(var(--foreground))]">Upload in-room proxy votes</p>
+            <Button size="sm" variant="ghost" className="h-7 gap-1 text-xs" onClick={() => { resetUpload(); setShowUpload(false); }}>
+              <X className="h-3.5 w-3.5" /> Close
+            </Button>
+          </div>
           <p className="text-xs text-[hsl(var(--muted-foreground))]">
             Record in-person (paper ballot) votes cast by proxy holders for one resolution at a time.
             Each row is attributed to the <span className="font-semibold">grantor's</span> email — the
@@ -358,34 +441,59 @@ export function ProxiesSection({
         </div>
       )}
 
-      {/* Status tabs */}
-      <div className="px-5 pt-3 flex items-center gap-1.5">
-        {tabs.map((t) => (
-          <button
-            key={t.key}
-            onClick={() => writeParams({ ptab: t.key === "ALL" ? null : t.key, ppage: null })}
-            className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
-              tab === t.key
-                ? "bg-[hsl(var(--primary))] text-white"
-                : "bg-[hsl(var(--muted))] text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))]"
-            }`}
-          >
-            {t.label} <span className="opacity-70">({t.count})</span>
-          </button>
-        ))}
+      {/* Toolbar: search, status, filters */}
+      <div className="px-5 pt-4 flex flex-wrap items-center gap-2">
+        <div className="relative">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[hsl(var(--muted-foreground))]" />
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search proxy, shareholder, CHN, form ref"
+            className="h-8 pl-8 pr-3 text-xs rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-[hsl(var(--foreground))] w-72 max-w-full focus:outline-none focus:ring-2 focus:ring-[hsl(var(--primary)/0.3)]"
+          />
+        </div>
+        <div className="inline-flex rounded-lg bg-[hsl(var(--muted))] p-0.5">
+          {tabs.map((t) => (
+            <button
+              key={t.key}
+              onClick={() => writeParams({ ptab: t.key === "ALL" ? null : t.key, ppage: null })}
+              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                tab === t.key
+                  ? "bg-[hsl(var(--background))] text-[hsl(var(--foreground))] shadow-sm"
+                  : "text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))]"
+              }`}
+            >
+              {t.label} <span className="tabular-nums opacity-60">{t.count}</span>
+            </button>
+          ))}
+        </div>
         {isFetching && !isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-[hsl(var(--muted-foreground))]" />}
-        <NativeSelect
-          value={source}
-          onChange={(e) => writeParams({ psrc: e.target.value || null, ppage: null })}
-          className="h-7 text-xs" wrapperClassName="ml-auto"
-          aria-label="Filter by source"
-        >
-          {SOURCE_FILTERS.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
-        </NativeSelect>
+        <div className="ml-auto flex items-center gap-2">
+          <NativeSelect
+            value={voted}
+            onChange={(e) => writeParams({ pvoted: e.target.value || null, ppage: null })}
+            className="h-8 text-xs"
+            aria-label="Filter by vote"
+          >
+            {VOTED_FILTERS.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+          </NativeSelect>
+          <NativeSelect
+            value={source}
+            onChange={(e) => writeParams({ psrc: e.target.value || null, ppage: null })}
+            className="h-8 text-xs"
+            aria-label="Filter by source"
+          >
+            {SOURCE_FILTERS.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+          </NativeSelect>
+        </div>
       </div>
 
       {/* Per-proxy totals for in-room voting */}
-      <ProxyHolderTotals eventId={eventId} serverTotals={data?.proxyHolders} canRecord={canEnterForms} />
+      {/* Event-wide totals only when browsing; while searching / filtering, results come first. */}
+      {!search && !voted && !source && tab === "ALL" && (
+        <ProxyHolderTotals eventId={eventId} serverTotals={holderTotals} canRecord={canEnterForms} excludedPolls={candidatePolls} />
+      )}
 
       {/* Table */}
       {isLoading ? (
@@ -404,7 +512,14 @@ export function ProxiesSection({
                 <th className="px-5 py-3 font-semibold">Proxy</th>
                 <th className="px-4 py-3 font-semibold">On behalf of</th>
                 <th className="px-4 py-3 font-semibold text-right whitespace-nowrap">Shares</th>
-                <th className="px-4 py-3 font-semibold whitespace-nowrap">Lodged</th>
+                <th className="px-4 py-3 font-semibold whitespace-nowrap w-[200px]">
+                  <span className="inline-flex items-center gap-2">
+                    Votes
+                    <span className="inline-flex items-center gap-1 normal-case tracking-normal font-normal text-[10px]" title="One square per resolution. Green For, red Against, grey Abstain, dashed no vote yet. A ring means the shareholder voted themselves.">
+                      <span className="h-2.5 w-2.5 rounded-sm bg-green-100 border border-green-300" /><span className="h-2.5 w-2.5 rounded-sm bg-red-100 border border-red-300" /><span className="h-2.5 w-2.5 rounded-sm bg-slate-200 border border-slate-300" /><span className="h-2.5 w-2.5 rounded-sm border border-dashed border-[hsl(var(--muted-foreground))]" />
+                    </span>
+                  </span>
+                </th>
                 <th className="px-4 py-3 font-semibold">Status</th>
                 {(canMark || canEnterForms) && <th className="px-5 py-3 w-px" />}
               </tr>
@@ -434,6 +549,9 @@ export function ProxiesSection({
                     {p.proxyEmail && <p className="text-xs text-[hsl(var(--muted-foreground))] truncate max-w-[260px]" title={p.proxyEmail}>{p.proxyEmail}</p>}
                     {p.proxyPhone && <p className="text-xs text-[hsl(var(--muted-foreground))]">{p.proxyPhone}</p>}
                     {isForm && p.formReference && <p className="text-xs text-[hsl(var(--muted-foreground))] font-mono">Form {p.formReference}</p>}
+                    <p className="text-xs text-[hsl(var(--muted-foreground))] mt-0.5">
+                      Lodged {fmtWhen(isForm ? (p.enteredAt ?? p.assignedAt) : p.assignedAt)}{isForm && p.enteredBy ? ` by ${p.enteredBy}` : ""}
+                    </p>
                     {p.proxyCode && <div className="mt-1"><CopyableCode code={p.proxyCode} /></div>}
                   </td>
                   <td className="px-4 py-3.5 align-top">
@@ -452,9 +570,8 @@ export function ProxiesSection({
                     </span>
                     {(coveredByHolder || superseded) && <p className="text-xs mt-0.5">not counted</p>}
                   </td>
-                  <td className="px-4 py-3.5 align-top text-sm text-[hsl(var(--muted-foreground))] whitespace-nowrap">
-                    {fmtWhen(isForm ? (p.enteredAt ?? p.assignedAt) : p.assignedAt)}
-                    {isForm && p.enteredBy && <p className="text-xs mt-0.5 truncate max-w-[160px]" title={p.enteredBy}>by {p.enteredBy}</p>}
+                  <td className="px-4 py-3.5 align-top w-[200px]">
+                    <VotesCell votes={p.votes} />
                   </td>
                   <td className="px-4 py-3.5 align-top min-w-[200px]">
                     <span
@@ -496,7 +613,7 @@ export function ProxiesSection({
                           )}
                         </div>
                       )}
-                      {canMark && !isForm && !superseded && p.status !== "ATTENDED" && (
+                      {canMark && !isForm && !superseded && !coveredByHolder && p.status !== "ATTENDED" && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -545,6 +662,16 @@ export function ProxiesSection({
           </div>
         </div>
       )}
+      <ImportProxyFormsDialog eventId={eventId} open={importOpen} onOpenChange={setImportOpen} />
+      <ProxyFormVotesDialog
+        eventId={eventId}
+        holderKey={allVotesOpen ? ALL_FORMS_KEY : null}
+        holderName="all paper forms"
+        open={allVotesOpen}
+        onOpenChange={setAllVotesOpen}
+        canEdit={canEnterForms}
+        excludedPolls={candidatePolls}
+      />
       <ProxyFormDialog
         eventId={eventId}
         open={formOpen}
