@@ -613,7 +613,7 @@ export function ProxiesSection({
                           )}
                         </div>
                       )}
-                      {canMark && !isForm && !superseded && p.status !== "ATTENDED" && (
+                      {canMark && !isForm && !superseded && !coveredByHolder && p.status !== "ATTENDED" && (
                         <Button
                           variant="outline"
                           size="sm"
