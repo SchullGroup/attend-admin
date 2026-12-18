@@ -232,6 +232,14 @@ export function TourProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!role) return;
 
+    // Once per browser session, and after the page's own data: on a busy AGM day these two
+    // calls took 1–3 s each on every full page load, competing with the screens staff need.
+    const cacheKey = `tour-examples:${role}`;
+    try {
+      const cached = sessionStorage.getItem(cacheKey);
+      if (cached) { setExamples(JSON.parse(cached) as Examples); return; }
+    } catch { /* storage unavailable: just look them up */ }
+
     // Which endpoint serves this role's challenge list. Every role has one.
     const challengeUrl =
       role === "judge"         ? "/api/v1/judge/challenges"
@@ -261,7 +269,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
 
     let cancelled = false;
 
-    Promise.all(
+    const timer = setTimeout(() => Promise.all(
       lookups.map(async ({ key, url, pick }) => {
         try {
           const res = await apiClient.get(url, { params: { page: 0, size: 1 } });
@@ -274,10 +282,13 @@ export function TourProvider({ children }: { children: ReactNode }) {
         }
       })
     ).then((pairs) => {
-      if (!cancelled) setExamples(Object.fromEntries(pairs) as Examples);
-    });
+      if (cancelled) return;
+      const found = Object.fromEntries(pairs) as Examples;
+      setExamples(found);
+      try { sessionStorage.setItem(cacheKey, JSON.stringify(found)); } catch { /* ignore */ }
+    }), 4000);
 
-    return () => { cancelled = true; };
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [role]);
 
   /** Fill :challengeId / :voteEventId, or return null if we have no example. */

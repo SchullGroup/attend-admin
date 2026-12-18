@@ -483,7 +483,10 @@ export function ProxiesSection({
       </div>
 
       {/* Per-proxy totals for in-room voting */}
-      <ProxyHolderTotals eventId={eventId} serverTotals={holderTotals} canRecord={canEnterForms} />
+      {/* Event-wide totals only when browsing; while searching / filtering, results come first. */}
+      {!search && !voted && !source && tab === "ALL" && (
+        <ProxyHolderTotals eventId={eventId} serverTotals={holderTotals} canRecord={canEnterForms} />
+      )}
 
       {/* Table */}
       {isLoading ? (
