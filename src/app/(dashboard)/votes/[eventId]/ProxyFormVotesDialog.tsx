@@ -26,9 +26,9 @@ import {
 } from "@/api/client-proxies";
 
 const CHOICES: { value: VoteChoice; label: string; on: string; text: string; bar: string }[] = [
-  { value: "FOR",     label: "For",     on: "bg-green-600 text-white border-green-600", text: "text-green-700", bar: "bg-green-500" },
-  { value: "AGAINST", label: "Against", on: "bg-red-600 text-white border-red-600",     text: "text-red-600",   bar: "bg-red-500" },
-  { value: "ABSTAIN", label: "Abstain", on: "bg-slate-600 text-white border-slate-600", text: "text-slate-600", bar: "bg-slate-400" },
+  { value: "FOR",     label: "For",     on: "bg-green-100 text-green-800 font-semibold", text: "text-green-700", bar: "bg-green-400" },
+  { value: "AGAINST", label: "Against", on: "bg-red-100 text-red-700 font-semibold",     text: "text-red-600",   bar: "bg-red-400" },
+  { value: "ABSTAIN", label: "Abstain", on: "bg-slate-200 text-slate-700 font-semibold", text: "text-slate-600", bar: "bg-slate-300" },
 ];
 const CHOICE = Object.fromEntries(CHOICES.map((c) => [c.value, c])) as Record<VoteChoice, (typeof CHOICES)[number]>;
 
@@ -50,7 +50,7 @@ function statusBadge(r: FormVotesResolution) {
   const s = r.status?.toUpperCase();
   if (s === "OPEN") return { label: "Open", cls: "bg-green-100 text-green-800", dot: "bg-green-400" };
   if (s === "CLOSED") return { label: "Closed", cls: "bg-slate-100 text-slate-600", dot: "bg-slate-300" };
-  return { label: "Not open yet", cls: "bg-amber-50 text-amber-700", dot: "bg-amber-300" };
+  return { label: "Not open yet", cls: "bg-amber-50 text-amber-700", dot: "" };
 }
 
 export function ProxyFormVotesDialog({
@@ -137,14 +137,13 @@ export function ProxyFormVotesDialog({
                         ? "border-[hsl(var(--primary))] bg-[hsl(var(--primary))] text-white"
                         : "border-[hsl(var(--border))] bg-[hsl(var(--background))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))]"}`}>
                       {r.order}
-                      <span className={`absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full ring-2 ring-[hsl(var(--background))] ${b.dot}`} />
+                      {b.dot && <span className={`absolute -top-1 -right-1 h-2 w-2 rounded-full ring-2 ring-[hsl(var(--background))] ${b.dot}`} />}
                     </button>
                   );
                 })}
               </div>
               <span className="ml-auto inline-flex items-center gap-3 text-[11px] text-[hsl(var(--muted-foreground))]">
                 <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-green-400" /> Open</span>
-                <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-300" /> Not open yet</span>
                 <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-slate-300" /> Closed</span>
               </span>
             </div>
@@ -301,7 +300,7 @@ function Summary({ title, t, name, badge }: { title: string; t?: FormVotesTotals
     { key: "FOR", label: "For", v: t?.for ?? 0, text: CHOICE.FOR.text, bar: CHOICE.FOR.bar },
     { key: "AGAINST", label: "Against", v: t?.against ?? 0, text: CHOICE.AGAINST.text, bar: CHOICE.AGAINST.bar },
     { key: "ABSTAIN", label: "Abstain", v: t?.abstain ?? 0, text: CHOICE.ABSTAIN.text, bar: CHOICE.ABSTAIN.bar },
-    { key: "NONE", label: "No vote yet", v: t?.notRecorded ?? 0, text: "text-amber-700", bar: "bg-amber-300" },
+    { key: "NONE", label: "No vote yet", v: t?.notRecorded ?? 0, text: "text-[hsl(var(--muted-foreground))]", bar: "bg-transparent" },
   ];
   const total = parts.reduce((a, p) => a + p.v, 0);
   return (
@@ -453,7 +452,7 @@ function VoteControl({ eventId, form, res, cell, editable }: {
           Clear
         </button>
       ) : (
-        <span className="text-xs font-medium text-amber-700">No vote yet</span>
+        <span className="text-xs font-medium text-[hsl(var(--muted-foreground))]">No vote yet</span>
       )}
       {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-[hsl(var(--muted-foreground))]" />}
     </div>
