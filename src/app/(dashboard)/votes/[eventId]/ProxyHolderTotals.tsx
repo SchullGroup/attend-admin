@@ -13,10 +13,10 @@
  */
 
 import { useState } from "react";
-import { Gavel, UserRound, Calculator, Loader2, Vote } from "lucide-react";
+import { Gavel, UserRound, Calculator, Loader2, Vote, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ProxyFormVotesDialog } from "./ProxyFormVotesDialog";
-import { useEventProxies, proxyDisplayName, ALL_FORMS_KEY, type EventProxy, type ProxyHolderTotal } from "@/api/client-proxies";
+import { useEventProxies, proxyDisplayName, type EventProxy, type ProxyHolderTotal } from "@/api/client-proxies";
 
 const CLIENT_LIMIT = 100;
 
@@ -54,9 +54,8 @@ function voteKey(t: ProxyHolderTotal) {
 /** serverTotals: array = use it; null = backend sends it on page 0 only and we don't have it yet; undefined = old backend, add up client-side. */
 export function ProxyHolderTotals({ eventId, serverTotals, canRecord = false }: { eventId: string; serverTotals?: ProxyHolderTotal[] | null; canRecord?: boolean }) {
   const [votesFor, setVotesFor] = useState<ProxyHolderTotal | null>(null);
-  // Every paper form at once (12-18): when hundreds of shareholders each name a different proxy,
-  // recording votes proxy-by-proxy is hundreds of dialogs.
-  const [allOpen, setAllOpen] = useState(false);
+  // Collapsed by default when there are many holders: a one-line summary, expand for the table.
+  const [expanded, setExpanded] = useState<boolean | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [holderSearch, setHolderSearch] = useState("");
   const needClient = serverTotals === undefined;
@@ -87,33 +86,44 @@ export function ProxyHolderTotals({ eventId, serverTotals, canRecord = false }: 
   const visible = showAll || term ? matched : matched.slice(0, LIMIT);
   const hiddenCount = matched.length - visible.length;
 
+  const isOpen = expanded ?? totals.length <= 3;
   const all = totals.reduce((a, t) => ({ forms: a.forms + t.forms, shares: a.shares + t.shares, onFile: a.onFile + (t.formsOnFile ?? 0) }), { forms: 0, shares: 0, onFile: 0 });
 
   return (
-    <div className="mx-5 mt-3 rounded-xl border border-[hsl(var(--border))] overflow-hidden">
-      <div className="px-4 py-2.5 bg-[hsl(var(--muted)/0.5)] flex flex-wrap items-center justify-between gap-2">
+    <div className="mx-5 mt-4 rounded-xl border border-[hsl(var(--border))] overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setExpanded(!isOpen)}
+        className="w-full px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-left hover:bg-[hsl(var(--muted)/0.4)] transition-colors"
+        aria-expanded={isOpen}
+      >
         <span className="text-sm font-semibold text-[hsl(var(--foreground))] inline-flex items-center gap-2">
           <Calculator className="h-4 w-4 text-[hsl(var(--muted-foreground))]" /> Proxy totals
         </span>
-        <div className="flex items-center gap-3">
-          {totals.length > LIMIT && (
-            <input
-              value={holderSearch}
-              onChange={(e) => setHolderSearch(e.target.value)}
-              placeholder={`Search ${totals.length} proxy holders`}
-              className="h-8 w-56 rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--background))] px-2.5 text-xs"
-            />
-          )}
-          <span className="text-xs text-[hsl(var(--muted-foreground))] hidden xl:inline">For in-room voting: record each proxy&apos;s shares as one block.</span>
-          <Button size="sm" className="h-8 gap-1.5" onClick={() => setAllOpen(true)}
-            title="Enter the votes on every paper proxy form in one list, whoever the proxy is">
-            <Vote className="h-3.5 w-3.5" /> {canRecord ? "Record votes for all forms" : "View all form votes"}
-          </Button>
+        <span className="text-sm text-[hsl(var(--muted-foreground))]">
+          <span className="font-semibold text-[hsl(var(--foreground))] tabular-nums">{fmt(all.shares)}</span> shares to vote
+          {" · "}<span className="tabular-nums">{fmt(all.forms)}</span> {all.forms === 1 ? "proxy" : "proxies"}
+          {" · "}<span className="tabular-nums">{fmt(totals.length)}</span> proxy holder{totals.length === 1 ? "" : "s"}
+          {!!all.onFile && <>{" · "}<span className="tabular-nums">{fmt(all.onFile)}</span> not counted</>}
+        </span>
+        <span className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-[hsl(var(--muted-foreground))]">
+          {isOpen ? "Hide" : "Show by proxy holder"} <ChevronDown className={`h-3.5 w-3.5 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+        </span>
+      </button>
+      {isOpen && (<>
+      {totals.length > LIMIT && (
+        <div className="px-4 pb-3 border-b border-[hsl(var(--border))]">
+          <input
+            value={holderSearch}
+            onChange={(e) => setHolderSearch(e.target.value)}
+            placeholder={`Search ${fmt(totals.length)} proxy holders`}
+            className="h-8 w-64 max-w-full rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--background))] px-2.5 text-xs"
+          />
         </div>
-      </div>
+      )}
       <table className="w-full text-sm">
         <thead>
-          <tr className="text-left text-xs uppercase tracking-wide text-[hsl(var(--muted-foreground))] border-b border-[hsl(var(--border))]">
+          <tr className="text-left text-xs text-[hsl(var(--muted-foreground))] border-y border-[hsl(var(--border))] bg-[hsl(var(--muted)/0.3)]">
             <th className="px-4 py-2.5 font-semibold">Proxy holder</th>
             <th className="px-4 py-2.5 font-semibold text-right w-40">Proxies counted</th>
             <th className="px-4 py-2.5 font-semibold text-right w-40">Shares to vote</th>
@@ -173,6 +183,7 @@ export function ProxyHolderTotals({ eventId, serverTotals, canRecord = false }: 
           </tfoot>
         )}
       </table>
+      </>)}
       <ProxyFormVotesDialog
         eventId={eventId}
         holderKey={votesFor ? voteKey(votesFor) : null}
@@ -180,14 +191,6 @@ export function ProxyHolderTotals({ eventId, serverTotals, canRecord = false }: 
         holderType={votesFor?.proxyType}
         open={!!votesFor}
         onOpenChange={(o) => { if (!o) setVotesFor(null); }}
-        canEdit={canRecord}
-      />
-      <ProxyFormVotesDialog
-        eventId={eventId}
-        holderKey={allOpen ? ALL_FORMS_KEY : null}
-        holderName="all paper forms"
-        open={allOpen}
-        onOpenChange={setAllOpen}
         canEdit={canRecord}
       />
     </div>
