@@ -203,6 +203,7 @@ function ShareholderWalkIn({ eventId, color, onCheckedIn }: { eventId: string; c
           No active shareholder on this register matches &ldquo;{term}&rdquo;.
         </p>
       ) : (
+        <>
         <div className="rounded-xl border border-[hsl(var(--border))] divide-y divide-[hsl(var(--border))] max-h-[420px] overflow-y-auto">
           {results.map((r) => {
             const busy = busyIds.has(r.shareholderId);
@@ -256,6 +257,12 @@ function ShareholderWalkIn({ eventId, color, onCheckedIn }: { eventId: string; c
             );
           })}
         </div>
+        {(data?.last === false || (data?.totalElements ?? 0) > results.length) && (
+          <p className="mt-2 text-xs text-[hsl(var(--muted-foreground))] text-center">
+            Showing the first {results.length} of {data?.totalCapped ? "1,000+" : (data?.totalElements ?? 0).toLocaleString()} matches. Type more of the name, or search by CHN.
+          </p>
+        )}
+        </>
       )}
     </div>
   );

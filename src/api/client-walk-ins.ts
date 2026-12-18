@@ -100,6 +100,8 @@ export interface Paged<T> {
   totalElements: number;
   totalPages:    number;
   last?:         boolean;
+  /** 12-18: register search stops counting at 1,000; true means "1,000+". */
+  totalCapped?:  boolean;
 }
 
 function paged<T>(raw: any, page: number, size: number): Paged<T> {
@@ -112,6 +114,7 @@ function paged<T>(raw: any, page: number, size: number): Paged<T> {
     totalElements: d?.totalElements ?? d?.totalCount ?? content.length,
     totalPages:    d?.totalPages ?? 1,
     last:          d?.last,
+    totalCapped:   !!d?.totalCapped,
   };
 }
 

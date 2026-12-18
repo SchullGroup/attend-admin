@@ -546,6 +546,10 @@ export interface ShareholderListResponse {
   page:          number;
   size:          number;
   totalPages:    number;
+  /** 12-18: with a search the count stops at 1,000; true means "1,000+". */
+  totalCapped?:  boolean;
+  /** True on the final page (reliable even when the total is capped). */
+  last?:         boolean;
 }
 
 export const shareholderKeys = {
@@ -576,6 +580,8 @@ export function useRegisterShareholders(registerId: string, page = 0, size = 50,
         page:         raw?.page         ?? page,
         size:         raw?.size         ?? size,
         totalPages:   raw?.totalPages   ?? 1,
+        totalCapped:  !!raw?.totalCapped,
+        last:         typeof raw?.last === "boolean" ? raw.last : undefined,
       } as ShareholderListResponse;
     },
     enabled:   !!registerId,
