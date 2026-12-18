@@ -14,11 +14,12 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
   Users, Search, Loader2, CheckCircle2, Copy, Check,
-  Upload, X, FileText, AlertCircle, FilePlus2, Download, Pencil, Trash2, Gavel,
+  Upload, X, FileText, AlertCircle, FilePlus2, Download, Pencil, Trash2, Gavel, FileSpreadsheet,
 } from "lucide-react";
 import { popup } from "@/lib/popup-store";
 import { ProxyFormDialog } from "./ProxyFormDialog";
 import { ProxyHolderTotals } from "./ProxyHolderTotals";
+import { ImportProxyFormsDialog } from "./ImportProxyFormsDialog";
 import {
   useEventProxies, useMarkProxyAttended, useUnmarkProxyAttended, useUploadProxyVotes,
   useDeleteProxyForm, exportProxyRegister, proxyDisplayName, type ProxyRowVote,
@@ -166,12 +167,18 @@ export function ProxiesSection({
     source,
     voted,
   });
+  // Proxy totals come with page 0 only (12-18). On later pages fetch page 0 (1 row) just for them.
+  const { data: firstPage } = useEventProxies(eventId, { page: 0, size: 1, enabled: page > 0 });
+  // null while loading, so the old client-side fallback (for backends without proxyHolders) doesn't fire early.
+  const totalsSource = page === 0 ? data : firstPage;
+  const holderTotals = totalsSource ? totalsSource.proxyHolders : null;
   const deleteForm = useDeleteProxyForm();
   const [formOpen, setFormOpen]     = useState(false);
   const [formEditing, setFormEditing] = useState<EventProxy | null>(null);
   const [exporting, setExporting]   = useState(false);
 
   function openNewForm()            { setFormEditing(null); setFormOpen(true); }
+  const [importOpen, setImportOpen] = useState(false);
   function openEditForm(p: EventProxy) { setFormEditing(p); setFormOpen(true); }
   function confirmRemoveForm(p: EventProxy) {
     popup.confirm(
@@ -268,9 +275,14 @@ export function ProxiesSection({
           </span>
         )}
         {canEnterForms && (
-          <Button size="sm" className="h-7 gap-1.5 text-xs" onClick={openNewForm}>
-            <FilePlus2 className="h-3.5 w-3.5" /> Add proxy form
-          </Button>
+          <>
+            <Button size="sm" className="h-7 gap-1.5 text-xs" onClick={openNewForm}>
+              <FilePlus2 className="h-3.5 w-3.5" /> Add proxy form
+            </Button>
+            <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={() => setImportOpen(true)} title="Add many paper forms at once from a CSV">
+              <FileSpreadsheet className="h-3.5 w-3.5" /> Import forms (CSV)
+            </Button>
+          </>
         )}
         <Button
           size="sm" variant="outline" className="h-7 gap-1.5 text-xs" disabled={exporting}
@@ -439,7 +451,7 @@ export function ProxiesSection({
       </div>
 
       {/* Per-proxy totals for in-room voting */}
-      <ProxyHolderTotals eventId={eventId} serverTotals={data?.proxyHolders} canRecord={canEnterForms} />
+      <ProxyHolderTotals eventId={eventId} serverTotals={holderTotals} canRecord={canEnterForms} />
 
       {/* Table */}
       {isLoading ? (
@@ -601,6 +613,7 @@ export function ProxiesSection({
           </div>
         </div>
       )}
+      <ImportProxyFormsDialog eventId={eventId} open={importOpen} onOpenChange={setImportOpen} />
       <ProxyFormDialog
         eventId={eventId}
         open={formOpen}

@@ -115,7 +115,7 @@ export interface ProxyListResponse {
   size:       number;
   proxies:    EventProxy[];
   /** Server-side totals per proxy holder across the WHOLE event (not just this page), when available. */
-  proxyHolders?: ProxyHolderTotal[];
+  proxyHolders?: ProxyHolderTotal[] | null;
 }
 
 function normalize(raw: any): ProxyListResponse {
@@ -146,6 +146,7 @@ function normalize(raw: any): ProxyListResponse {
     countedVia:        p?.countedVia ?? null,
     holderVotedResolutions: p?.holderVotedResolutions ?? null,
     proxyHolderKey:    p?.proxyHolderKey ?? null,
+    votes:             Array.isArray(p?.votes) ? p.votes : undefined,
   }));
   return {
     eventId:    raw?.eventId ?? "",
@@ -156,7 +157,8 @@ function normalize(raw: any): ProxyListResponse {
     page:       raw?.page ?? 0,
     size:       raw?.size ?? proxies.length,
     proxies,
-    proxyHolders: Array.isArray(raw?.proxyHolders) ? raw.proxyHolders : undefined,
+    // 12-18: sent on page 0 only, `null` on later pages. Keep null distinct from "not supported" (undefined).
+    proxyHolders: Array.isArray(raw?.proxyHolders) ? raw.proxyHolders : raw?.proxyHolders === null ? null : undefined,
   };
 }
 
@@ -394,6 +396,68 @@ export function useDeleteProxyForm() {
       parseAndToastApiError(e, "Failed to remove the proxy form.");
     },
   });
+}
+
+// ---------------------------------------------------------------------------
+// CSV import of paper proxy forms (backend 2026-12-18)
+//   POST …/proxies/forms/import?dryRun=true|false&update=false   multipart file
+//   GET  …/proxies/forms/import/template                        text/csv
+// ---------------------------------------------------------------------------
+
+export interface ImportCodeMessage { code: string; message?: string }
+export interface ProxyImportRow {
+  row:       number;
+  chn?:      string;
+  status:    "CREATED" | "UPDATED" | "SKIPPED" | string;
+  proxyId?:  string;
+  code?:     string;
+  message?:  string;
+  warnings?: ImportCodeMessage[];
+}
+export interface ProxyImportResult {
+  dryRun:        boolean;
+  rows:          number;
+  created:       number;
+  updated:       number;
+  skipped:       number;
+  votesRecorded: number;
+  results:       ProxyImportRow[];
+}
+
+export function useImportProxyForms() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ eventId, file, dryRun, update }: { eventId: string; file: File; dryRun: boolean; update: boolean }) => {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await apiClient.post(`/api/v1/client/votes/${eventId}/proxies/forms/import`, fd, {
+        params: { dryRun, update },
+        headers: { "Content-Type": "multipart/form-data" },
+        timeout: 5 * 60 * 1000, // big files: let the server finish
+      });
+      return ((res.data as any)?.data ?? res.data) as ProxyImportResult;
+    },
+    onSuccess: (r, { eventId }) => {
+      if (r.dryRun) return;
+      qc.invalidateQueries({ queryKey: ["proxies", "list"] });
+      qc.invalidateQueries({ queryKey: formVotesKeys.all(eventId) });
+      qc.invalidateQueries({ queryKey: ["clientVotes", "results", eventId] });
+      qc.invalidateQueries({ queryKey: ["live", "detail", eventId] });
+    },
+  });
+}
+
+export async function downloadProxyImportTemplate(eventId: string) {
+  try {
+    const res = await apiClient.get<Blob>(`/api/v1/client/votes/${eventId}/proxies/forms/import/template`, { responseType: "blob" });
+    const url = URL.createObjectURL(res.data);
+    const a = document.createElement("a");
+    a.href = url; a.download = `proxy-forms-template.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (e) {
+    parseAndToastApiError(e, "Couldn't download the template.");
+  }
 }
 
 export async function exportProxyRegister(eventId: string) {

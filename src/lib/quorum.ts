@@ -47,6 +47,9 @@ export interface QuorumFields {
 /** "84.10%" — two decimals, since quorum is a statutory figure. */
 export function formatQuorumPct(v?: number | null): string {
   if (v == null || Number.isNaN(Number(v))) return "—";
+  // Above zero but under 0.005% would print "0.00%" (e.g. a few walk-ins against a 500M-share
+  // register), which reads as "nobody". Say "under 0.01%" instead.
+  if (Number(v) > 0 && Number(v) < 0.005) return "<0.01%";
   return `${Number(v).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
 }
 

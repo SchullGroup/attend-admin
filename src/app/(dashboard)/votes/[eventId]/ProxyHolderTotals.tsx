@@ -51,14 +51,15 @@ function voteKey(t: ProxyHolderTotal) {
   return t.key ?? (t.proxyType === "CHAIRMAN" ? "CHAIRMAN" : null);
 }
 
-export function ProxyHolderTotals({ eventId, serverTotals, canRecord = false }: { eventId: string; serverTotals?: ProxyHolderTotal[]; canRecord?: boolean }) {
+/** serverTotals: array = use it; null = backend sends it on page 0 only and we don't have it yet; undefined = old backend, add up client-side. */
+export function ProxyHolderTotals({ eventId, serverTotals, canRecord = false }: { eventId: string; serverTotals?: ProxyHolderTotal[] | null; canRecord?: boolean }) {
   const [votesFor, setVotesFor] = useState<ProxyHolderTotal | null>(null);
   // Every paper form at once (12-18): when hundreds of shareholders each name a different proxy,
   // recording votes proxy-by-proxy is hundreds of dialogs.
   const [allOpen, setAllOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [holderSearch, setHolderSearch] = useState("");
-  const needClient = !serverTotals;
+  const needClient = serverTotals === undefined;
   const { data, isLoading } = useEventProxies(eventId, { source: "FORM", size: CLIENT_LIMIT, page: 0, enabled: needClient });
 
   const tooMany = needClient && (data?.totalCount ?? 0) > CLIENT_LIMIT;
@@ -135,7 +136,7 @@ export function ProxyHolderTotals({ eventId, serverTotals, canRecord = false }: 
               <td className="px-3 py-2.5 text-right tabular-nums font-bold text-[hsl(var(--foreground))]">{fmt(t.shares)}</td>
               <td className="px-4 py-2.5 text-right tabular-nums text-xs text-[hsl(var(--muted-foreground))]"
                 title="Forms whose shareholder registered or walked in. They're counted (and vote) as themselves.">
-                {t.formsOnFile ? <>{fmt(t.formsOnFile)} form{t.formsOnFile === 1 ? "" : "s"} · {fmt(t.sharesOnFile ?? 0)} shares</> : "—"}
+                {t.formsOnFile ? <>{fmt(t.formsOnFile)} form{t.formsOnFile === 1 ? "" : "s"} · {fmt(t.sharesOnFile ?? 0)} shares</> : "0"}
               </td>
               <td className="px-4 py-2 text-right">
                 {voteKey(t) && (
@@ -166,7 +167,7 @@ export function ProxyHolderTotals({ eventId, serverTotals, canRecord = false }: 
               <td className="px-4 py-2 text-xs font-semibold text-[hsl(var(--muted-foreground))]">Total</td>
               <td className="px-3 py-2 text-right tabular-nums text-xs font-semibold">{fmt(all.forms)}</td>
               <td className="px-3 py-2 text-right tabular-nums font-bold">{fmt(all.shares)}</td>
-              <td className="px-4 py-2 text-right tabular-nums text-xs text-[hsl(var(--muted-foreground))]">{all.onFile ? `${fmt(all.onFile)} form${all.onFile === 1 ? "" : "s"}` : "—"}</td>
+              <td className="px-4 py-2 text-right tabular-nums text-xs text-[hsl(var(--muted-foreground))]">{all.onFile ? `${fmt(all.onFile)} form${all.onFile === 1 ? "" : "s"}` : "0"}</td>
               <td />
             </tr>
           </tfoot>
