@@ -89,7 +89,9 @@ export function ImportProxyFormsDialog({ eventId, open, onOpenChange }: {
               </li>
               <li>
                 Votes go in <span className="font-mono text-xs">vote_1</span>, <span className="font-mono text-xs">vote_2</span>… (one per resolution):
-                For, Against, Abstain, or blank. Votes count on resolutions that haven&apos;t closed.
+                For, Against, Abstain, or blank. For a candidate poll there&apos;s one column per nominee:{" "}
+                <span className="font-mono text-xs">vote_8_1</span>, <span className="font-mono text-xs">vote_8_2</span>…
+                The template already has them. Votes count on resolutions that haven&apos;t closed.
               </li>
               <li>Save it as CSV and upload it below. Up to 5,000 rows.</li>
             </ol>

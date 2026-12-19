@@ -98,20 +98,33 @@ export function ProxyFormVotesDialog({
   const totalPages = data ? Math.max(1, Math.ceil(data.totalElements / PAGE_SIZE)) : 1;
 
   const forms = data?.forms ?? [];
-  const cellOf = (f: FormVotesRow): FormVoteCell => (res && f.votes?.[res.id]) || { status: "NOT_RECORDED" };
-  const votable = res ? forms.filter((f) => isVotable(cellOf(f))) : [];
-  const others = res ? forms.filter((f) => !isVotable(cellOf(f))) : [];
+  // Candidate poll (12-18): one cell per nominee, keyed "<resolutionId>:<candidateId>".
+  const nominees = res && String(res.type ?? "").toUpperCase() === "CANDIDATE"
+    ? [...(res.candidates ?? [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    : [];
+  const isPoll = nominees.length > 0;
+  const keysOf = (): { key: string; candidateId?: string; label?: string }[] =>
+    !res ? [] : isPoll ? nominees.map((c) => ({ key: `${res.id}:${c.id}`, candidateId: c.id, label: c.name })) : [{ key: res.id }];
+  const cellOf = (f: FormVotesRow, key: string): FormVoteCell => f.votes?.[key] || { status: "NOT_RECORDED" };
+  const rowVotable = (f: FormVotesRow) => keysOf().some((k) => isVotable(cellOf(f, k.key)));
+  const votable = res ? forms.filter(rowVotable) : [];
+  const others = res ? forms.filter((f) => !rowVotable(f)) : [];
   const editable = canEdit && acceptsFormVotes(res);
+  // An app proxy covering several holdings gives several rows with one proxyId.
+  const rowKey = (f: FormVotesRow) => `${f.proxyId}:${f.shareholderId ?? ""}`;
+  const shownPolls = new Set((data?.resolutions ?? []).map((r) => r.order));
+  const stillExcluded = excludedPolls.filter((p) => !shownPolls.has(p.order));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-4xl max-h-[92vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl">
-            {isChair ? <Gavel className="h-5 w-5" /> : <UserRound className="h-5 w-5" />} {allForms ? "Votes from all paper proxy forms" : `Votes for ${name}`}
+            {isChair ? <Gavel className="h-5 w-5" /> : <UserRound className="h-5 w-5" />} {allForms ? "Votes for proxies" : `Votes for ${name}`}
           </DialogTitle>
           <p className="text-sm text-[hsl(var(--muted-foreground))]">
-            Enter what each shareholder ticked on their proxy form. Pick a resolution, fill in the usual vote for everyone, then change anyone who voted differently.
+            {allForms ? "Paper proxy forms, and shareholders who made the Chairman their proxy in the app or on the website. " : ""}
+            Pick a resolution, fill in the usual vote for everyone, then change anyone who voted differently.
           </p>
         </DialogHeader>
 
@@ -120,7 +133,7 @@ export function ProxyFormVotesDialog({
         ) : isError ? (
           <p className="py-12 text-center text-sm text-[hsl(var(--destructive))]">{errMsg(error, "Couldn't load the votes for this proxy.")}</p>
         ) : resolutions.length === 0 ? (
-          <p className="py-12 text-center text-sm text-[hsl(var(--muted-foreground))]">There are no resolutions to vote on here. Candidate polls aren&apos;t supported yet.</p>
+          <p className="py-12 text-center text-sm text-[hsl(var(--muted-foreground))]">There are no resolutions to vote on yet.</p>
         ) : (
           <div className="flex flex-col gap-5 mt-1">
             {/* 1. Resolution picker: compact numbered chips in meeting order; the title shows below */}
@@ -147,9 +160,9 @@ export function ProxyFormVotesDialog({
                 <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-slate-300" /> Closed</span>
               </span>
             </div>
-            {excludedPolls.length > 0 && (
+            {stillExcluded.length > 0 && (
               <p className="-mt-2 text-xs text-[hsl(var(--muted-foreground))]">
-                Not listed: {excludedPolls.map((p) => `Resolution ${p.order}`).join(", ")} ({excludedPolls.length === 1 ? "a candidate poll" : "candidate polls"}).
+                Not listed: {stillExcluded.map((p) => `Resolution ${p.order}`).join(", ")} ({stillExcluded.length === 1 ? "a candidate poll" : "candidate polls"}).
                 Proxy-form votes on candidate polls can&apos;t be entered here yet.
               </p>
             )}
@@ -157,7 +170,11 @@ export function ProxyFormVotesDialog({
             {res && (
               <>
                 {/* 2. Where this resolution stands */}
-                <Summary title={`Resolution ${res.order} · ${res.title}`} badge={statusBadge(res)} t={data?.totals?.[res.id]} name={name} />
+                {isPoll ? (
+                  <PollSummary title={`Resolution ${res.order} · ${res.title}`} badge={statusBadge(res)} nominees={nominees} resId={res.id} totals={data?.totals} />
+                ) : (
+                  <Summary title={`Resolution ${res.order} · ${res.title}`} badge={statusBadge(res)} t={data?.totals?.[res.id]} name={name} />
+                )}
 
                 {canEdit && !acceptsFormVotes(res) && (
                   <p className="text-sm rounded-lg bg-[hsl(var(--muted)/0.5)] px-3 py-2 text-[hsl(var(--muted-foreground))]">
@@ -197,7 +214,7 @@ export function ProxyFormVotesDialog({
                       <tr className="bg-[hsl(var(--muted)/0.4)] text-left text-xs uppercase tracking-wide text-[hsl(var(--muted-foreground))]">
                         <th className="px-4 py-3 font-semibold">Shareholder</th>
                         <th className="px-4 py-3 font-semibold text-right">Shares</th>
-                        <th className="px-4 py-3 font-semibold">Vote on resolution {res.order}</th>
+                        <th className="px-4 py-3 font-semibold">{isPoll ? `Vote on each nominee (resolution ${res.order})` : `Vote on resolution ${res.order}`}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[hsl(var(--border))]">
@@ -205,10 +222,22 @@ export function ProxyFormVotesDialog({
                         <tr><td colSpan={3} className="px-4 py-10 text-center text-[hsl(var(--muted-foreground))]">{missingOnly ? "Every form has a vote." : "No forms match."}</td></tr>
                       )}
                       {votable.map((f) => (
-                        <tr key={f.proxyId}>
+                        <tr key={rowKey(f)}>
                           <HolderCells f={f} showProxy={allForms} />
                           <td className="px-4 py-3">
-                            <VoteControl eventId={eventId} form={f} res={res} cell={cellOf(f)} editable={editable} />
+                            <div className="flex flex-col gap-2">
+                              {keysOf().map((k) => {
+                                const cell = cellOf(f, k.key);
+                                return (
+                                  <div key={k.key} className="flex flex-wrap items-center gap-2">
+                                    {k.label && <span className="w-28 shrink-0 truncate text-xs font-medium text-[hsl(var(--foreground))]" title={k.label}>{k.label}</span>}
+                                    {isVotable(cell)
+                                      ? <VoteControl eventId={eventId} form={f} res={res} cell={cell} editable={editable} candidateId={k.candidateId} nominee={k.label} />
+                                      : <span className="text-xs text-[hsl(var(--muted-foreground))]"><ReadOnlyReason cell={cell} /></span>}
+                                  </div>
+                                );
+                              })}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -221,9 +250,9 @@ export function ProxyFormVotesDialog({
                         </tr>
                       )}
                       {others.map((f) => (
-                        <tr key={f.proxyId} className="text-[hsl(var(--muted-foreground))]">
+                        <tr key={rowKey(f)} className="text-[hsl(var(--muted-foreground))]">
                           <HolderCells f={f} muted showProxy={allForms} />
-                          <td className="px-4 py-3 text-sm"><ReadOnlyReason cell={cellOf(f)} /></td>
+                          <td className="px-4 py-3 text-sm"><ReadOnlyReason cell={cellOf(f, keysOf()[0]?.key ?? "")} /></td>
                         </tr>
                       ))}
                     </tbody>
@@ -252,7 +281,14 @@ function HolderCells({ f, muted, showProxy }: { f: FormVotesRow; muted?: boolean
   return (
     <>
       <td className="px-4 py-3">
-        <p className={`font-medium ${muted ? "" : "text-[hsl(var(--foreground))]"}`}>{f.holderName}</p>
+        <p className={`font-medium flex flex-wrap items-center gap-1.5 ${muted ? "" : "text-[hsl(var(--foreground))]"}`}>
+          {f.holderName}
+          {f.source && (
+            <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${String(f.source).toUpperCase() === "APP" ? "bg-sky-50 text-sky-700" : "bg-violet-50 text-violet-700"}`}>
+              {String(f.source).toUpperCase() === "APP" ? "App" : "Paper form"}
+            </span>
+          )}
+        </p>
         {(f.chn || f.formReference) && (
           <p className="text-xs text-[hsl(var(--muted-foreground))]">
             {[f.chn ? `CHN ${f.chn}` : null, f.formReference ? `Form ${f.formReference}` : null].filter(Boolean).join(" · ")}
@@ -294,6 +330,48 @@ function ReadOnlyReason({ cell }: { cell: FormVoteCell }) {
   return <>—</>;
 }
 
+/** Candidate poll: shares For / Against / Abstain / no vote, per nominee. */
+function PollSummary({ title, badge, nominees, resId, totals }: {
+  title: string; badge?: { label: string; cls: string };
+  nominees: { id: string; name: string }[]; resId: string; totals?: Record<string, FormVotesTotals>;
+}) {
+  return (
+    <div className="rounded-xl border border-[hsl(var(--border))] p-4">
+      <p className="text-base font-semibold text-[hsl(var(--foreground))] flex flex-wrap items-center gap-2">
+        {title}
+        <span className="text-[11px] font-medium rounded-full px-2 py-0.5 bg-[hsl(var(--muted))] text-[hsl(var(--muted-foreground))]">Candidate poll</span>
+        {badge && <span className={`text-[11px] font-medium rounded-full px-2 py-0.5 ${badge.cls}`}>{badge.label}</span>}
+      </p>
+      <p className="text-xs text-[hsl(var(--muted-foreground))]">Shares on these proxies, per nominee</p>
+      <table className="mt-3 w-full text-sm">
+        <thead>
+          <tr className="text-left text-xs text-[hsl(var(--muted-foreground))]">
+            <th className="py-1.5 font-semibold">Nominee</th>
+            <th className="py-1.5 font-semibold text-right">For</th>
+            <th className="py-1.5 font-semibold text-right">Against</th>
+            <th className="py-1.5 font-semibold text-right">Abstain</th>
+            <th className="py-1.5 font-semibold text-right">No vote yet</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-[hsl(var(--border))]">
+          {nominees.map((n) => {
+            const t = totals?.[`${resId}:${n.id}`];
+            return (
+              <tr key={n.id}>
+                <td className="py-2 font-medium text-[hsl(var(--foreground))]">{n.name}</td>
+                <td className={`py-2 text-right tabular-nums font-semibold ${CHOICE.FOR.text}`}>{fmt(t?.for)}</td>
+                <td className={`py-2 text-right tabular-nums font-semibold ${CHOICE.AGAINST.text}`}>{fmt(t?.against)}</td>
+                <td className={`py-2 text-right tabular-nums font-semibold ${CHOICE.ABSTAIN.text}`}>{fmt(t?.abstain)}</td>
+                <td className="py-2 text-right tabular-nums text-[hsl(var(--muted-foreground))]">{fmt(t?.notRecorded)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** Shares split for one resolution, as a bar plus big figures. */
 function Summary({ title, t, name, badge }: { title: string; t?: FormVotesTotals; name: string; badge?: { label: string; cls: string } }) {
   const parts = [
@@ -309,7 +387,7 @@ function Summary({ title, t, name, badge }: { title: string; t?: FormVotesTotals
         {title}
         {badge && <span className={`text-[11px] font-medium rounded-full px-2 py-0.5 ${badge.cls}`}>{badge.label}</span>}
       </p>
-      <p className="text-xs text-[hsl(var(--muted-foreground))]">{name === "the proxies" ? "Shares on all paper proxy forms for this resolution" : `Shares ${name} is voting on this resolution, across all their forms`}</p>
+      <p className="text-xs text-[hsl(var(--muted-foreground))]">{name === "the proxies" ? "Shares on these proxies for this resolution" : `Shares ${name} is voting on this resolution, across all their forms`}</p>
       <div className="mt-3 h-3 w-full rounded-full bg-[hsl(var(--muted))] overflow-hidden flex">
         {total > 0 && parts.map((p) => p.v > 0 && <div key={p.key} className={p.bar} style={{ width: `${(p.v / total) * 100}%` }} />)}
       </div>
@@ -417,9 +495,12 @@ function ChoiceSwitch({ value, onChange, disabled, size = "md" }: {
 }
 
 /** One form's vote on the chosen resolution. Saves on click. */
-function VoteControl({ eventId, form, res, cell, editable }: {
+function VoteControl({ eventId, form, res, cell, editable, candidateId, nominee }: {
   eventId: string; form: FormVotesRow; res: FormVotesResolution; cell: FormVoteCell; editable: boolean;
+  candidateId?: string; nominee?: string;
 }) {
+  const target = { eventId, proxyId: form.proxyId, resolutionId: res.id, candidateId, shareholderId: form.shareholderId };
+  const where = `resolution ${res.order}${nominee ? ` (${nominee})` : ""}`;
   const setVote = useSetProxyFormVote();
   const delVote = useDeleteProxyFormVote();
   const busy = setVote.isPending || delVote.isPending;
@@ -435,18 +516,18 @@ function VoteControl({ eventId, form, res, cell, editable }: {
     <div className="flex items-center gap-3">
       <ChoiceSwitch size="sm" value={current} disabled={busy} onChange={(choice) => {
         if (choice === current) return;
-        setVote.mutate({ eventId, proxyId: form.proxyId, resolutionId: res.id, choice }, {
+        setVote.mutate({ ...target, choice }, {
           onSuccess: (r) => toast.success(
-            r?.result === "CHANGED" ? `${form.holderName}: changed to ${CHOICE[choice].label} on resolution ${res.order}.`
-              : `${form.holderName}: ${CHOICE[choice].label} recorded on resolution ${res.order}.`,
+            r?.result === "CHANGED" ? `${form.holderName}: changed to ${CHOICE[choice].label} on ${where}.`
+              : `${form.holderName}: ${CHOICE[choice].label} recorded on ${where}.`,
           ),
           onError: (e) => toast.error(errMsg(e, "Couldn't save this vote.")),
         });
       }} />
       {current ? (
         <button type="button" disabled={busy} className="text-xs text-[hsl(var(--muted-foreground))] hover:text-red-600 underline-offset-2 hover:underline"
-          onClick={() => delVote.mutate({ eventId, proxyId: form.proxyId, resolutionId: res.id }, {
-            onSuccess: () => toast.success(`${form.holderName}: vote on resolution ${res.order} cleared.`),
+          onClick={() => delVote.mutate(target, {
+            onSuccess: () => toast.success(`${form.holderName}: vote on ${where} cleared.`),
             onError: (e) => toast.error(errMsg(e, "Couldn't clear this vote.")),
           })}>
           Clear

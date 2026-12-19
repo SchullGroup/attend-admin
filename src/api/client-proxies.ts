@@ -44,6 +44,9 @@ export interface ProxyRowVote {
   votedBy?:     "PROXY" | "HOLDER" | null;
   /** Resolution status, so a missing vote on a closed one reads differently. */
   status?:      string;
+  /** 12-18: ORDINARY / SPECIAL / CANDIDATE. A poll has choice null and one entry per nominee. */
+  type?:        string;
+  candidates?:  { candidateId: string; name: string; choice?: VoteChoice | null; votedBy?: "PROXY" | "HOLDER" | null }[];
 }
 
 export interface EventProxy {
@@ -506,6 +509,8 @@ export interface FormVotesResolution {
   id: string; order: number; title: string; status: string; type?: string;
   /** 12-10: proxy-form votes can be entered now (before opening too, until it closes). Older backend: absent → OPEN only. */
   acceptsProxyVotes?: boolean;
+  /** 12-18: candidate polls are listed with their nominees (order counts from 1). Cells keyed "<resolutionId>:<candidateId>". */
+  candidates?: { id: string; name: string; order?: number }[];
 }
 /** Can staff enter paper-form votes on this resolution right now? */
 export const acceptsFormVotes = (r?: FormVotesResolution) =>
@@ -519,6 +524,8 @@ export interface FormVotesRow {
   units?:         number | null;
   formReference?: string | null;
   countedVia?:    string | null;
+  /** 12-18: paper form, or an app / website proxy to the Chairman (one row per holding it covers). */
+  source?:        "FORM" | "APP" | string | null;
   /** The form's proxy holder (12-18): shown when listing ALL paper forms at once. */
   proxyName?:     string | null;
   proxyType?:     "CHAIRMAN" | "NAMED" | string | null;
@@ -600,11 +607,17 @@ export function useSaveProxyFormVotes() {
   });
 }
 
+/** One cell: a resolution, or one nominee of a candidate poll; app proxies covering several holdings need shareholderId. */
+interface FormVoteTarget { eventId: string; proxyId: string; resolutionId: string; candidateId?: string; shareholderId?: string }
+const formVotePath = ({ eventId, proxyId, resolutionId, candidateId }: FormVoteTarget) =>
+  `/api/v1/client/votes/${eventId}/proxies/${proxyId}/votes/${resolutionId}${candidateId ? `/candidates/${candidateId}` : ""}`;
+const formVoteParams = ({ shareholderId }: FormVoteTarget) => (shareholderId ? { params: { shareholderId } } : undefined);
+
 export function useSetProxyFormVote() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ eventId, proxyId, resolutionId, choice }: { eventId: string; proxyId: string; resolutionId: string; choice: VoteChoice }) => {
-      const res = await apiClient.put<ApiResponse<any>>(`/api/v1/client/votes/${eventId}/proxies/${proxyId}/votes/${resolutionId}`, { choice });
+    mutationFn: async (t: FormVoteTarget & { choice: VoteChoice }) => {
+      const res = await apiClient.put<ApiResponse<any>>(formVotePath(t), { choice: t.choice }, formVoteParams(t));
       return (res.data.data ?? res.data) as { result: "RECORDED" | "CHANGED" | "UNCHANGED" };
     },
     onSettled: (_d, _e, { eventId }) => afterVoteChange(qc, eventId),
@@ -614,8 +627,8 @@ export function useSetProxyFormVote() {
 export function useDeleteProxyFormVote() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ eventId, proxyId, resolutionId }: { eventId: string; proxyId: string; resolutionId: string }) => {
-      await apiClient.delete(`/api/v1/client/votes/${eventId}/proxies/${proxyId}/votes/${resolutionId}`);
+    mutationFn: async (t: FormVoteTarget) => {
+      await apiClient.delete(formVotePath(t), formVoteParams(t));
     },
     onSettled: (_d, _e, { eventId }) => afterVoteChange(qc, eventId),
   });
@@ -626,6 +639,8 @@ export const FORM_VOTE_SKIP_LABEL: Record<string, string> = {
   HOLDING_ALREADY_VOTED:        "the shareholder already voted themselves",
   RESOLUTION_NOT_OPEN:          "the resolution isn't open",
   RESOLUTION_CLOSED:            "voting on the resolution has closed",
+  CANDIDATE_ID_REQUIRED:        "a nominee must be chosen on a candidate poll",
+  NOT_A_FORM:                   "this proxy votes for itself in the app",
   EVENT_ENDED:                  "the meeting has ended",
   NOT_COUNTED_VIA_PROXY:        "the shareholder registered or walked in, so votes themselves",
   HOLDING_NOT_ON_REGISTER:      "the holding is no longer on the register",

@@ -107,7 +107,10 @@ function VotesCell({ votes }: { votes?: ProxyRowVote[] }) {
   if (!votes) return <span className="text-xs text-[hsl(var(--muted-foreground))]">—</span>;
   if (votes.length === 0) return <span className="text-xs text-[hsl(var(--muted-foreground))]">No resolutions</span>;
   const sorted = [...votes].sort((a, b) => a.order - b.order);
-  const done = sorted.filter((v) => v.choice).length;
+  // A candidate poll (12-18) counts as voted when every nominee has a vote.
+  const isPoll = (v: ProxyRowVote) => !!v.candidates?.length;
+  const voted = (v: ProxyRowVote) => isPoll(v) ? v.candidates!.every((c) => c.choice) : !!v.choice;
+  const done = sorted.filter(voted).length;
   const head = done === sorted.length
     ? { t: "Voted", c: "text-green-700" }
     : done > 0 ? { t: `${done} of ${sorted.length} voted`, c: "text-amber-700" }
@@ -117,6 +120,26 @@ function VotesCell({ votes }: { votes?: ProxyRowVote[] }) {
       <p className={`text-xs font-semibold ${head.c}`}>{head.t}</p>
       <div className="mt-1 flex flex-wrap gap-0.5 max-w-[220px]">
         {sorted.map((v) => {
+          if (isPoll(v)) {
+            // One square for the poll: coloured if every nominee got the same vote, neutral if mixed.
+            const choices = v.candidates!.map((x) => x.choice).filter(Boolean) as string[];
+            const all = v.candidates!.length;
+            const same = choices.length === all && choices.every((x) => x === choices[0]) ? SHORT_CHOICE[choices[0]] : null;
+            const detail = v.candidates!.map((x) => `${x.name}: ${x.choice ? SHORT_CHOICE[x.choice]?.label ?? x.choice : "no vote yet"}`).join(", ");
+            return (
+              <span
+                key={v.resolutionId}
+                title={`Resolution ${v.order} (candidate poll): ${detail}`}
+                className={`h-5 min-w-[1.25rem] px-1 rounded text-[10px] font-semibold leading-5 text-center tabular-nums ${
+                  same ? same.cls
+                  : choices.length === all ? "bg-[hsl(var(--muted))] text-[hsl(var(--foreground))]"
+                  : choices.length > 0 ? "bg-[hsl(var(--muted)/0.5)] text-[hsl(var(--muted-foreground))] border border-dashed border-[hsl(var(--border))]"
+                  : "border border-dashed border-[hsl(var(--border))] text-[hsl(var(--muted-foreground))]"}`}
+              >
+                {v.order}
+              </span>
+            );
+          }
           const c = v.choice ? SHORT_CHOICE[v.choice] : null;
           const by = v.votedBy === "HOLDER" ? ", by the shareholder" : v.votedBy === "PROXY" ? ", by the proxy" : "";
           return (
@@ -290,9 +313,9 @@ export function ProxiesSection({
           )}
         </div>
         <div className="flex items-center gap-2">
-          {!!data?.summary.forms && (
+          {!!data?.summary.total && (
             <Button size="sm" className="h-8 gap-1.5" onClick={() => setAllVotesOpen(true)}
-              title="Enter the votes written on every paper proxy form, in one list">
+              title="Enter the votes for every paper proxy form and every app proxy to the Chairman, in one list">
               <Vote className="h-3.5 w-3.5" /> {canEnterForms ? "Record votes" : "View form votes"}
             </Button>
           )}
